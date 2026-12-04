@@ -1,0 +1,43 @@
+import { Cell, Layer } from '../sim/world';
+
+export interface Swatch {
+  color: readonly [number, number, number];
+  /** How far a cell's colour may drift from the base, per channel. */
+  variance: number;
+}
+
+const UNUSED: Swatch = { color: [255, 0, 255], variance: 0 };
+
+function table(entries: Partial<Record<Cell, Swatch>>): Swatch[] {
+  const out: Swatch[] = [];
+  for (const cell of Object.values(Cell)) out[cell] = entries[cell] ?? UNUSED;
+  return out;
+}
+
+/** Colours per layer, indexed by cell type. */
+export const PALETTE: Record<Layer, Swatch[]> = {
+  [Layer.Surface]: table({
+    [Cell.Grass]: { color: [88, 128, 72], variance: 9 },
+    [Cell.Dirt]: { color: [140, 110, 78], variance: 8 },
+    [Cell.Sand]: { color: [198, 180, 132], variance: 7 },
+    [Cell.Rock]: { color: [118, 118, 122], variance: 12 },
+    [Cell.Water]: { color: [54, 106, 150], variance: 5 },
+    [Cell.Entrance]: { color: [30, 22, 16], variance: 0 },
+  }),
+  [Layer.Underground]: table({
+    [Cell.Soil]: { color: [70, 51, 38], variance: 6 },
+    [Cell.Rock]: { color: [62, 62, 68], variance: 9 },
+    [Cell.Tunnel]: { color: [168, 138, 100], variance: 6 },
+    [Cell.Chamber]: { color: [190, 160, 118], variance: 5 },
+    [Cell.Entrance]: { color: [238, 226, 184], variance: 0 },
+  }),
+};
+
+export const BACKGROUND = '#12100e';
+
+export const ANT_COLOR = '#1b120b';
+export const FOOD_COLOR = [228, 68, 52] as const;
+/** Scent laid by ants carrying food: leads to food. */
+export const FOOD_TRAIL_COLOR = [255, 222, 74] as const;
+/** Scent laid by ants leaving the nest: leads home. */
+export const HOME_TRAIL_COLOR = [196, 156, 255] as const;

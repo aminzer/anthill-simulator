@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anthill Simulator</title>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="view" aria-label="Anthill world"></canvas>
+
+      <div class="bar" role="toolbar" aria-label="Simulation controls">
+        <span class="brand">Anthill</span>
+
+        <div class="group">
+          <button id="btn-pause" type="button" title="Pause or resume (Space)">Pause</button>
+          <div class="seg" id="speed" role="group" aria-label="Speed"></div>
+        </div>
+
+        <div class="seg" id="layer" role="group" aria-label="Layer" title="Switch layer (Tab or L)">
+          <button type="button" data-layer="0">Surface</button>
+          <button type="button" data-layer="1">Underground</button>
+        </div>
+
+        <div class="group">
+          <span class="label">Trails</span>
+          <div class="seg" role="group" aria-label="Trails">
+            <button id="btn-food-trail" type="button" title="Show the scent that leads to food (T)">
+              <i class="swatch food-trail"></i>Food
+            </button>
+            <button id="btn-home-trail" type="button" title="Show the scent that leads home (H)">
+              <i class="swatch home-trail"></i>Home
+            </button>
+          </div>
+        </div>
+
+        <div class="group">
+          <label class="seed">
+            Seed
+            <input id="seed" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" />
+          </label>
+          <button id="btn-generate" type="button" title="Build the world for this seed">Generate</button>
+          <button id="btn-random" type="button" title="Build a world from a random seed">Random</button>
+        </div>
+
+        <button id="btn-fit" type="button" title="Show the whole map (F)">Fit view</button>
+      </div>
+
+      <div class="hud" aria-live="off">
+        <span id="hud-clock"></span>
+        <span id="hud-colony"></span>
+        <span id="hud-tick"></span>
+        <span id="hud-perf"></span>
+        <span id="hud-cell"></span>
+      </div>
+
+      <div class="help">Drag to pan · wheel to zoom · click the ground to drop food · Tab switches layer</div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

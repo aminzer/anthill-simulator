@@ -1,0 +1,349 @@
+import type { Ant } from '../sim/ant';
+import type { Simulation } from '../sim/simulation';
+import { CELL_INFO, Layer, type Cell, type Point, type World } from '../sim/world';
+import type { Camera } from './camera';
+import { ANT_COLOR, BACKGROUND, FOOD_COLOR, FOOD_TRAIL_COLOR, HOME_TRAIL_COLOR, PALETTE } from './palette';
+
+/** Everything one frame needs to know. */
+export interface Scene {
+  sim: Simulation;
+  layer: Layer;
+  hover: Point | null;
+  /** Progress from the previous tick to the current one, 0..1, for gliding ants between ticks. */
+  alpha: number;
+  showFoodTrail: boolean;
+  showHomeTrail: boolean;
+}
+
+const LAYERS = [Layer.Surface, Layer.Underground] as const;
+
+/** Solid underground cells next to open space are darkened, which outlines tunnels and chambers. */
+const WALL_SHADE = 0.7;
+const GRID_MIN_ZOOM = 14;
+/** From this zoom on, ants are drawn with a body, legs and antennae instead of a dash. */
+const DETAIL_MIN_ZOOM = 9;
+const TRAIL_VISIBLE_ABOVE = 0.008;
+
+/**
+ * Draws the world to the canvas. Each layer's terrain is baked once into a
+ * one-pixel-per-cell image and only re-baked when that layer changes. Trails
+ * and food go into a second image of the same size that is refreshed every
+ * frame, and ants are drawn on top as shapes.
+ */
+export class Renderer {
+  private readonly canvas: HTMLCanvasElement;
+  private readonly ctx: CanvasRenderingContext2D;
+  private world: World | null = null;
+  private readonly baked: [HTMLCanvasElement, HTMLCanvasElement];
+  private readonly bakedRevision: [number, number] = [-1, -1];
+  private readonly overlay: HTMLCanvasElement;
+  private overlayImage: ImageData | null = null;
+  private dpr = 1;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = get2d(canvas);
+    this.baked = [document.createElement('canvas'), document.createElement('canvas')];
+    this.overlay = document.createElement('canvas');
+  }
+
+  setWorld(world: World): void {
+    this.world = world;
+    for (const layer of LAYERS) {
+      this.baked[layer].width = world.width;
+      this.baked[layer].height = world.height;
+      this.bakedRevision[layer] = -1;
+    }
+    this.overlay.width = world.width;
+    this.overlay.height = world.height;
+    this.overlayImage = get2d(this.overlay).createImageData(world.width, world.height);
+  }
+
+  /** Matches the canvas backing store to its on-screen size. */
+  resize(cssWidth: number, cssHeight: number, dpr: number): void {
+    this.dpr = dpr;
+    this.canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+    this.canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+  }
+
+  draw(camera: Camera, scene: Scene): void {
+    const { ctx, canvas, dpr } = this;
+    const world = this.world;
+    const { layer, hover } = scene;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = BACKGROUND;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!world) return;
+
+    if (this.bakedRevision[layer] !== world.revision[layer]) this.bake(world, layer);
+
+    // World units -> device pixels. Offsets are rounded so cell edges stay crisp.
+    const scale = camera.zoom * dpr;
+    const offsetX = Math.round((camera.viewWidth / 2) * dpr - camera.x * scale);
+    const offsetY = Math.round((camera.viewHeight / 2) * dpr - camera.y * scale);
+    ctx.setTransform(scale, 0, 0, scale, offsetX, offsetY);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.baked[layer], 0, 0);
+
+    if (layer === Layer.Surface) {
+      this.paintOverlay(scene);
+      ctx.drawImage(this.overlay, 0, 0);
+    }
+
+    const px = dpr / scale; // one CSS pixel in world units
+
+    if (camera.zoom >= GRID_MIN_ZOOM) this.drawGrid(camera, world, px);
+
+    ctx.lineWidth = 2 * px;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+    ctx.strokeRect(0, 0, world.width, world.height);
+
+    this.drawAnts(camera, scene, px);
+    this.drawEntranceMarkers(camera, world, layer, px);
+
+    if (hover && camera.zoom >= 5 && world.inBounds(hover.x, hover.y)) {
+      ctx.lineWidth = 1.5 * px;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.strokeRect(hover.x, hover.y, 1, 1);
+    }
+  }
+
+  /** Repaints the per-frame surface image: scent trails, with food on top. */
+  private paintOverlay(scene: Scene): void {
+    const image = this.overlayImage;
+    if (!image) return;
+    const { sim, showFoodTrail, showHomeTrail } = scene;
+    const data = image.data;
+    const food = sim.food.amounts;
+    const toFood = sim.toFood.values;
+    const toHome = sim.toHome.values;
+    const [fr, fg, fb] = FOOD_TRAIL_COLOR;
+    const [hr, hg, hb] = HOME_TRAIL_COLOR;
+
+    for (let i = 0, o = 0; i < food.length; i++, o += 4) {
+      const amount = food[i];
+      if (amount > 0) {
+        data[o] = FOOD_COLOR[0];
+        data[o + 1] = FOOD_COLOR[1];
+        data[o + 2] = FOOD_COLOR[2];
+        data[o + 3] = 150 + Math.min(105, amount * 7);
+        continue;
+      }
+
+      const f = showFoodTrail ? toFood[i] : 0;
+      const h = showHomeTrail ? toHome[i] : 0;
+      if (f < TRAIL_VISIBLE_ABOVE && h < TRAIL_VISIBLE_ABOVE) {
+        data[o + 3] = 0;
+        continue;
+      }
+
+      // Square root lifts faint trails into view; the two scents are mixed by their opacity.
+      const fa = Math.min(1, Math.sqrt(f)) * 0.85;
+      const ha = Math.min(1, Math.sqrt(h)) * 0.5;
+      const sum = fa + ha;
+      data[o] = (fr * fa + hr * ha) / sum;
+      data[o + 1] = (fg * fa + hg * ha) / sum;
+      data[o + 2] = (fb * fa + hb * ha) / sum;
+      data[o + 3] = Math.max(fa, ha) * 255;
+    }
+
+    get2d(this.overlay).putImageData(image, 0, 0);
+  }
+
+  private drawAnts(camera: Camera, scene: Scene, px: number): void {
+    const { ctx } = this;
+    const { sim, layer, alpha } = scene;
+    const ants = sim.colony.ants;
+
+    // Only ants inside the view (plus a small margin) are drawn.
+    const topLeft = camera.screenToWorld(0, 0);
+    const bottomRight = camera.screenToWorld(camera.viewWidth, camera.viewHeight);
+    const x0 = topLeft.x - 2;
+    const y0 = topLeft.y - 2;
+    const x1 = bottomRight.x + 2;
+    const y1 = bottomRight.y + 2;
+    const visible = (ant: Ant, x: number, y: number): boolean =>
+      ant.layer === layer && x >= x0 && x <= x1 && y >= y0 && y <= y1;
+
+    if (camera.zoom >= DETAIL_MIN_ZOOM) {
+      const stride = sim.tick + alpha;
+      for (const ant of ants) {
+        const x = ant.prevX + (ant.x - ant.prevX) * alpha;
+        const y = ant.prevY + (ant.y - ant.prevY) * alpha;
+        if (visible(ant, x, y)) this.drawDetailedAnt(ant, x, y, stride);
+      }
+      return;
+    }
+
+    // Zoomed out: every ant is a short dash along its heading, stroked in one go.
+    const half = 0.55;
+    ctx.beginPath();
+    for (const ant of ants) {
+      const x = ant.prevX + (ant.x - ant.prevX) * alpha;
+      const y = ant.prevY + (ant.y - ant.prevY) * alpha;
+      if (!visible(ant, x, y)) continue;
+      const dx = Math.cos(ant.heading) * half;
+      const dy = Math.sin(ant.heading) * half;
+      ctx.moveTo(x - dx, y - dy);
+      ctx.lineTo(x + dx, y + dy);
+    }
+    ctx.lineWidth = Math.max(0.6, 1.7 * px);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ANT_COLOR;
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+
+    // Loads being carried, as a dot at the head.
+    const dot = Math.max(0.6, 1.8 * px);
+    ctx.fillStyle = cssColor(FOOD_COLOR);
+    for (const ant of ants) {
+      if (!ant.carrying) continue;
+      const x = ant.prevX + (ant.x - ant.prevX) * alpha;
+      const y = ant.prevY + (ant.y - ant.prevY) * alpha;
+      if (!visible(ant, x, y)) continue;
+      ctx.fillRect(
+        x + Math.cos(ant.heading) * (half + 0.2) - dot / 2,
+        y + Math.sin(ant.heading) * (half + 0.2) - dot / 2,
+        dot,
+        dot,
+      );
+    }
+  }
+
+  /** An ant about 1.7 cells long, facing along +x before rotation. */
+  private drawDetailedAnt(ant: Ant, x: number, y: number, stride: number): void {
+    const { ctx } = this;
+    const moving = ant.x !== ant.prevX || ant.y !== ant.prevY;
+    const swing = moving ? Math.sin(stride * 0.9 + ant.id) * 0.1 : 0;
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ant.heading);
+
+    // Legs: three pairs, alternate legs swinging in opposite directions.
+    ctx.beginPath();
+    for (let leg = 0; leg < 3; leg++) {
+      const root = -0.1 + leg * 0.15;
+      const reach = (leg - 1) * 0.28;
+      const shift = leg % 2 === 0 ? swing : -swing;
+      ctx.moveTo(root, 0);
+      ctx.lineTo(root + reach + shift, -0.52);
+      ctx.moveTo(root, 0);
+      ctx.lineTo(root + reach - shift, 0.52);
+    }
+    // Antennae.
+    ctx.moveTo(0.55, -0.05);
+    ctx.lineTo(0.86, -0.24);
+    ctx.moveTo(0.55, 0.05);
+    ctx.lineTo(0.86, 0.24);
+    ctx.lineWidth = 0.07;
+    ctx.strokeStyle = ANT_COLOR;
+    ctx.stroke();
+
+    // Body: abdomen, thorax, head.
+    ctx.fillStyle = ANT_COLOR;
+    ctx.beginPath();
+    ctx.ellipse(-0.5, 0, 0.36, 0.25, 0, 0, Math.PI * 2);
+    ctx.moveTo(0.28, 0);
+    ctx.ellipse(0.02, 0, 0.26, 0.16, 0, 0, Math.PI * 2);
+    ctx.moveTo(0.64, 0);
+    ctx.ellipse(0.45, 0, 0.19, 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (ant.carrying) {
+      ctx.fillStyle = cssColor(FOOD_COLOR);
+      ctx.beginPath();
+      ctx.arc(0.8, 0, 0.21, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /** A ring around each entrance so the nest is easy to find when zoomed out. */
+  private drawEntranceMarkers(camera: Camera, world: World, layer: Layer, px: number): void {
+    const alpha = Math.min(1, Math.max(0, (12 - camera.zoom) / 6));
+    if (alpha <= 0) return;
+    const { ctx } = this;
+    ctx.lineWidth = 1.5 * px;
+    ctx.strokeStyle =
+      layer === Layer.Surface ? `rgba(255, 236, 170, ${alpha * 0.9})` : `rgba(255, 244, 210, ${alpha * 0.8})`;
+    const radius = Math.max(2.6, 10 * px);
+    for (const entrance of world.entrances) {
+      ctx.beginPath();
+      ctx.arc(entrance.x + 0.5, entrance.y + 0.5, radius, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  private drawGrid(camera: Camera, world: World, px: number): void {
+    const { ctx } = this;
+    const topLeft = camera.screenToWorld(0, 0);
+    const bottomRight = camera.screenToWorld(camera.viewWidth, camera.viewHeight);
+    const x0 = Math.max(0, Math.floor(topLeft.x));
+    const y0 = Math.max(0, Math.floor(topLeft.y));
+    const x1 = Math.min(world.width, Math.ceil(bottomRight.x));
+    const y1 = Math.min(world.height, Math.ceil(bottomRight.y));
+
+    ctx.beginPath();
+    for (let x = x0; x <= x1; x++) {
+      ctx.moveTo(x, y0);
+      ctx.lineTo(x, y1);
+    }
+    for (let y = y0; y <= y1; y++) {
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x1, y);
+    }
+    ctx.lineWidth = px;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.12)';
+    ctx.stroke();
+  }
+
+  /** Repaints a layer's terrain image from the world's cells. */
+  private bake(world: World, layer: Layer): void {
+    const { width, height } = world;
+    const cells = world.cells[layer];
+    const shade = world.shade[layer];
+    const palette = PALETTE[layer];
+    const target = get2d(this.baked[layer]);
+    const image = target.createImageData(width, height);
+    const data = image.data;
+
+    const isOpen = (x: number, y: number): boolean =>
+      world.inBounds(x, y) && CELL_INFO[cells[world.index(x, y)] as Cell].walkable;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = world.index(x, y);
+        const cell = cells[i] as Cell;
+        const swatch = palette[cell];
+        const drift = (shade[i] / 255 - 0.5) * 2 * swatch.variance;
+
+        let light = 1;
+        if (layer === Layer.Underground && !CELL_INFO[cell].walkable) {
+          if (isOpen(x - 1, y) || isOpen(x + 1, y) || isOpen(x, y - 1) || isOpen(x, y + 1)) light = WALL_SHADE;
+        }
+
+        const o = i * 4;
+        data[o] = (swatch.color[0] + drift) * light;
+        data[o + 1] = (swatch.color[1] + drift) * light;
+        data[o + 2] = (swatch.color[2] + drift) * light;
+        data[o + 3] = 255;
+      }
+    }
+
+    target.putImageData(image, 0, 0);
+    this.bakedRevision[layer] = world.revision[layer];
+  }
+}
+
+function cssColor(rgb: readonly [number, number, number]): string {
+  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
+function get2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is not available in this browser.');
+  return ctx;
+}
