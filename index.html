@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Симулятор муравейника</title>
-    <script type="module" crossorigin src="./assets/index-DlvOsEpn.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-sZrmikQf.css">
+    <script type="module" crossorigin src="./assets/index-D2XXOFU9.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-o0iMqnMl.css">
   </head>
   <body>
     <div id="app">
@@ -13,6 +13,20 @@
 
       <div class="top">
         <div class="bar" role="toolbar" aria-label="Управление симуляцией">
+          <button
+            id="btn-menu"
+            class="icon"
+            type="button"
+            aria-haspopup="dialog"
+            aria-label="Меню"
+            title="Меню: сохранения и новый мир (Esc)"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <rect x="2" y="3" width="12" height="2" rx="1" />
+              <rect x="2" y="7" width="12" height="2" rx="1" />
+              <rect x="2" y="11" width="12" height="2" rx="1" />
+            </svg>
+          </button>
           <span class="brand">Муравейник</span>
 
           <div class="group">
@@ -81,31 +95,6 @@
             </button>
           </div>
 
-          <div class="group">
-            <label class="seed" title="Число или слово, из которого строится мир: один и тот же ключ всегда даёт один и тот же мир">
-              Ключ генерации
-              <input id="seed" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" />
-            </label>
-            <button id="btn-generate" type="button" title="Построить мир по этому ключу генерации">Создать</button>
-            <button id="btn-random" type="button" title="Построить мир по случайному ключу генерации">Случайный</button>
-          </div>
-
-          <div class="menu">
-            <button id="btn-save-menu" type="button" aria-haspopup="true" aria-expanded="false" title="Сохранить мир или вернуться к сохранённому">
-              Сохранение
-            </button>
-            <div class="popover" id="save-menu" role="menu" hidden>
-              <button id="btn-save-browser" type="button" role="menuitem">Сохранить в браузере</button>
-              <button id="btn-load-browser" type="button" role="menuitem">
-                Загрузить из браузера<small id="save-slot"></small>
-              </button>
-              <hr />
-              <button id="btn-save-file" type="button" role="menuitem">Скачать файл сохранения</button>
-              <button id="btn-load-file" type="button" role="menuitem">Открыть файл сохранения…</button>
-              <input id="save-file" type="file" accept=".json,application/json" hidden />
-            </div>
-          </div>
-
           <button id="btn-fit" type="button" title="Показать всю карту (F)">Вся карта</button>
           <button id="btn-charts" type="button" title="Как менялись население и запасы еды (C)">Графики</button>
           <button id="btn-guide" type="button" title="Как всё устроено и как это бывает в природе (G)">
@@ -152,6 +141,54 @@
 
       <aside class="charts" id="charts" aria-label="Графики" hidden></aside>
 
+      <div class="overlay" id="menu" hidden>
+        <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
+          <header>
+            <h2 id="menu-title">Меню</h2>
+            <button class="close" id="btn-menu-close" type="button" title="Закрыть (Esc)" aria-label="Закрыть">×</button>
+          </header>
+          <p class="note">Пока меню открыто, симуляция стоит на паузе.</p>
+
+          <h3>Сохранения</h3>
+          <div class="choices">
+            <button id="btn-save-browser" type="button">
+              Сохранить мир<small>Новое сохранение в этом браузере; прежние остаются</small>
+            </button>
+            <button id="btn-load-file" type="button">
+              Открыть файл сохранения…<small>Продолжить мир из скачанного файла</small>
+            </button>
+            <input id="save-file" type="file" accept=".json,application/json" hidden />
+          </div>
+          <ul class="saves" id="save-list" aria-label="Сохранения в браузере" hidden></ul>
+          <p class="note" id="save-none">Сохранений пока нет.</p>
+          <p class="note" id="save-note" hidden>
+            Сохранения лежат в этом браузере и пропадут, если очистить его данные. Любое можно скачать файлом — про
+            запас или чтобы открыть на другом компьютере.
+          </p>
+
+          <h3>Новый мир</h3>
+          <p>
+            Каждый мир вырастает из <b>ключа генерации</b> — числа или слова. Ключ определяет карту и место гнезда, от
+            него же зависят погода и прочие случайности. Один и тот же ключ всегда даёт один и тот же мир, поэтому
+            ключом можно поделиться.
+          </p>
+          <p class="current">Ключ этого мира: <b id="menu-seed"></b><small>Он же стоит в адресной строке — ссылка откроет этот же мир</small></p>
+          <div class="choices">
+            <button id="btn-random" type="button">Случайный мир<small>Новая карта с новым ключом</small></button>
+            <button id="btn-restart" type="button">Начать этот мир заново<small>Та же карта, с первого дня</small></button>
+          </div>
+          <form class="key" id="key-form">
+            <label for="seed">Мир по своему ключу</label>
+            <div>
+              <input id="seed" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="Число или слово" />
+              <button id="btn-generate" type="submit">Создать мир</button>
+            </div>
+            <small>Слово превращается в число — именно оно и станет ключом мира.</small>
+          </form>
+          <p class="note">Новый мир заменяет текущий. Чтобы не потерять колонию, сначала сохраните её.</p>
+        </section>
+      </div>
+
       <div class="toast" id="toast" role="status" hidden></div>
 
       <div class="hud" aria-live="off">
@@ -163,7 +200,7 @@
         <span id="hud-cell"></span>
       </div>
 
-      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · щелчок по муравью — осмотр · Tab — сменить слой · G — справочник · C — графики</div>
+      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · щелчок по муравью — осмотр · Tab — сменить слой · G — справочник · C — графики · Esc — меню</div>
     </div>
   </body>
 </html>
