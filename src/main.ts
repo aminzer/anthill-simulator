@@ -5,7 +5,7 @@ import { Renderer } from './render/renderer';
 import { parseSeed, randomSeed } from './sim/rng';
 import { Simulation } from './sim/simulation';
 import { FixedStepper } from './sim/stepper';
-import { CELL_INFO, Layer, type Point } from './sim/world';
+import { Cell, CELL_INFO, Layer, type Point } from './sim/world';
 import { Controls } from './ui/controls';
 import { attachInput } from './ui/input';
 
@@ -83,7 +83,15 @@ function toggleHomeTrail(): void {
 function showColony(): void {
   let outside = 0;
   for (const ant of sim.colony.ants) if (ant.layer === Layer.Surface) outside++;
-  controls.setColony(sim.colony.ants.length, outside, sim.colony.foodStored, sim.food.total);
+  controls.setColony({
+    ants: sim.colony.ants.length,
+    outside,
+    digging: sim.colony.diggers,
+    foodStored: sim.colony.foodStored,
+    foodOnMap: sim.food.total,
+    nestArea: sim.nestArea,
+    chambers: sim.nest.chambers.filter((chamber) => chamber.remaining === 0).length,
+  });
 }
 
 function newWorld(seed: number): void {
@@ -105,7 +113,15 @@ function showHover(): void {
     controls.setCell('');
     return;
   }
-  const name = CELL_INFO[sim.world.get(layer, hover.x, hover.y)].name;
+  const cell = sim.world.get(layer, hover.x, hover.y);
+  const index = sim.world.index(hover.x, hover.y);
+  let name = CELL_INFO[cell].name;
+  if (layer === Layer.Underground) {
+    if (sim.nest.planned[index] !== 0) name = sim.nest.claimed[index] ? 'Soil, being dug' : 'Soil, planned to dig';
+    else if (cell === Cell.Chamber && sim.stores.amounts[index] > 0) name = `Chamber, ${sim.stores.amounts[index]} food`;
+  } else if (sim.food.amounts[index] > 0) {
+    name = `Food, ${sim.food.amounts[index]} units`;
+  }
   controls.setCell(`${name} (${hover.x}, ${hover.y})`);
 }
 

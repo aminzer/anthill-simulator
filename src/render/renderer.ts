@@ -1,8 +1,17 @@
-import type { Ant } from '../sim/ant';
+import { AntState, Cargo, type Ant } from '../sim/ant';
 import type { Simulation } from '../sim/simulation';
 import { CELL_INFO, Layer, type Cell, type Point, type World } from '../sim/world';
 import type { Camera } from './camera';
-import { ANT_COLOR, BACKGROUND, FOOD_COLOR, FOOD_TRAIL_COLOR, HOME_TRAIL_COLOR, PALETTE } from './palette';
+import {
+  ANT_COLOR,
+  BACKGROUND,
+  FOOD_COLOR,
+  FOOD_TRAIL_COLOR,
+  HOME_TRAIL_COLOR,
+  PALETTE,
+  PLAN_COLOR,
+  SOIL_COLOR,
+} from './palette';
 
 /** Everything one frame needs to know. */
 export interface Scene {
@@ -86,10 +95,9 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.baked[layer], 0, 0);
 
-    if (layer === Layer.Surface) {
-      this.paintOverlay(scene);
-      ctx.drawImage(this.overlay, 0, 0);
-    }
+    if (layer === Layer.Surface) this.paintSurfaceOverlay(scene);
+    else this.paintNestOverlay(scene);
+    ctx.drawImage(this.overlay, 0, 0);
 
     const px = dpr / scale; // one CSS pixel in world units
 
@@ -109,8 +117,36 @@ export class Renderer {
     }
   }
 
-  /** Repaints the per-frame surface image: scent trails, with food on top. */
-  private paintOverlay(scene: Scene): void {
+  /** Repaints the per-frame image for the underground: the building plan and the food stores. */
+  private paintNestOverlay(scene: Scene): void {
+    const image = this.overlayImage;
+    if (!image) return;
+    const data = image.data;
+    const { planned, claimed } = scene.sim.nest;
+    const stores = scene.sim.stores.amounts;
+
+    for (let i = 0, o = 0; i < planned.length; i++, o += 4) {
+      if (planned[i] !== 0) {
+        // Planned soil is faintly lit; the cell an ant is working on is brighter.
+        data[o] = PLAN_COLOR[0];
+        data[o + 1] = PLAN_COLOR[1];
+        data[o + 2] = PLAN_COLOR[2];
+        data[o + 3] = claimed[i] ? 120 : 34;
+      } else if (stores[i] > 0) {
+        data[o] = FOOD_COLOR[0];
+        data[o + 1] = FOOD_COLOR[1];
+        data[o + 2] = FOOD_COLOR[2];
+        data[o + 3] = 50 + Math.min(150, stores[i] * 5);
+      } else {
+        data[o + 3] = 0;
+      }
+    }
+
+    get2d(this.overlay).putImageData(image, 0, 0);
+  }
+
+  /** Repaints the per-frame image for the surface: scent trails, with food on top. */
+  private paintSurfaceOverlay(scene: Scene): void {
     const image = this.overlayImage;
     if (!image) return;
     const { sim, showFoodTrail, showHomeTrail } = scene;
@@ -196,30 +232,35 @@ export class Renderer {
 
     // Loads being carried, as a dot at the head.
     const dot = Math.max(0.6, 1.8 * px);
-    ctx.fillStyle = cssColor(FOOD_COLOR);
-    for (const ant of ants) {
-      if (!ant.carrying) continue;
-      const x = ant.prevX + (ant.x - ant.prevX) * alpha;
-      const y = ant.prevY + (ant.y - ant.prevY) * alpha;
-      if (!visible(ant, x, y)) continue;
-      ctx.fillRect(
-        x + Math.cos(ant.heading) * (half + 0.2) - dot / 2,
-        y + Math.sin(ant.heading) * (half + 0.2) - dot / 2,
-        dot,
-        dot,
-      );
+    for (const cargo of [Cargo.Food, Cargo.Soil] as const) {
+      ctx.fillStyle = CARGO_COLOR[cargo];
+      for (const ant of ants) {
+        if (ant.cargo !== cargo) continue;
+        const x = ant.prevX + (ant.x - ant.prevX) * alpha;
+        const y = ant.prevY + (ant.y - ant.prevY) * alpha;
+        if (!visible(ant, x, y)) continue;
+        ctx.fillRect(
+          x + Math.cos(ant.heading) * (half + 0.2) - dot / 2,
+          y + Math.sin(ant.heading) * (half + 0.2) - dot / 2,
+          dot,
+          dot,
+        );
+      }
     }
   }
 
   /** An ant about 1.7 cells long, facing along +x before rotation. */
   private drawDetailedAnt(ant: Ant, x: number, y: number, stride: number): void {
     const { ctx } = this;
-    const moving = ant.x !== ant.prevX || ant.y !== ant.prevY;
+    const digging = ant.state === AntState.Digging;
+    const moving = digging || ant.x !== ant.prevX || ant.y !== ant.prevY;
     const swing = moving ? Math.sin(stride * 0.9 + ant.id) * 0.1 : 0;
 
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ant.heading);
+    // A digging ant rocks back and forth against the soil face.
+    if (digging) ctx.translate(Math.sin(stride * 0.7 + ant.id) * 0.1, 0);
 
     // Legs: three pairs, alternate legs swinging in opposite directions.
     ctx.beginPath();
@@ -251,8 +292,8 @@ export class Renderer {
     ctx.ellipse(0.45, 0, 0.19, 0.18, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (ant.carrying) {
-      ctx.fillStyle = cssColor(FOOD_COLOR);
+    if (ant.cargo !== Cargo.None) {
+      ctx.fillStyle = CARGO_COLOR[ant.cargo];
       ctx.beginPath();
       ctx.arc(0.8, 0, 0.21, 0, Math.PI * 2);
       ctx.fill();
@@ -337,6 +378,12 @@ export class Renderer {
     this.bakedRevision[layer] = world.revision[layer];
   }
 }
+
+const CARGO_COLOR: Record<Cargo, string> = {
+  [Cargo.None]: 'transparent',
+  [Cargo.Food]: cssColor(FOOD_COLOR),
+  [Cargo.Soil]: cssColor(SOIL_COLOR),
+};
 
 function cssColor(rgb: readonly [number, number, number]): string {
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;

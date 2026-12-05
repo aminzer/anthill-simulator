@@ -2,17 +2,27 @@ import { CELL_INFO, type Layer, type World } from './world';
 
 export const UNREACHABLE = 0xffff;
 
+/** Scratch space for the breadth-first search, shared between calls. */
+let queue = new Int32Array(0);
+
 /**
  * Walking distance, in steps, from every walkable cell of a layer to the
  * nearest of the given source cells. Cells that cannot reach a source hold
  * UNREACHABLE. Stepping to ever-lower values leads to a source.
  */
-export function distanceField(world: World, layer: Layer, sources: readonly number[]): Uint16Array {
+export function distanceField(
+  world: World,
+  layer: Layer,
+  sources: readonly number[],
+  /** A buffer from an earlier call to overwrite, saving an allocation. */
+  reuse?: Uint16Array,
+): Uint16Array {
   const { width, height } = world;
   const size = width * height;
   const cells = world.cells[layer];
-  const dist = new Uint16Array(size).fill(UNREACHABLE);
-  const queue = new Int32Array(size);
+  const dist = reuse && reuse.length === size ? reuse : new Uint16Array(size);
+  dist.fill(UNREACHABLE);
+  if (queue.length < size) queue = new Int32Array(size);
   let head = 0;
   let tail = 0;
 

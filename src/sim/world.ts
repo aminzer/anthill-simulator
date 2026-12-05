@@ -20,6 +20,8 @@ export const Cell = {
   Tunnel: 6,
   Chamber: 7,
   Entrance: 8,
+  /** Soil carried out of the nest and dumped around the entrance. */
+  Mound: 9,
 } as const;
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
@@ -41,6 +43,7 @@ export const CELL_INFO: readonly CellInfo[] = [
   { name: 'Tunnel', walkable: true, diggable: false },
   { name: 'Chamber', walkable: true, diggable: false },
   { name: 'Nest entrance', walkable: true, diggable: false },
+  { name: 'Nest mound', walkable: true, diggable: false },
 ];
 
 export class World {
@@ -52,6 +55,8 @@ export class World {
   readonly shade: readonly [Uint8Array, Uint8Array];
   /** Bumped whenever a layer's cells change, so the renderer knows to redraw it. */
   readonly revision: [number, number] = [0, 0];
+  /** Bumped only when a change alters where ants can walk, so paths know to be recomputed. */
+  readonly topology: [number, number] = [0, 0];
   /** Cells that link the surface to the underground. */
   readonly entrances: Point[] = [];
 
@@ -80,9 +85,11 @@ export class World {
   set(layer: Layer, x: number, y: number, cell: Cell): void {
     if (!this.inBounds(x, y)) return;
     const i = this.index(x, y);
-    if (this.cells[layer][i] === cell) return;
+    const old = this.cells[layer][i];
+    if (old === cell) return;
     this.cells[layer][i] = cell;
     this.revision[layer]++;
+    if (CELL_INFO[old].walkable !== CELL_INFO[cell].walkable) this.topology[layer]++;
   }
 
   isWalkable(layer: Layer, x: number, y: number): boolean {

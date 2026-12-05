@@ -86,9 +86,22 @@ export class Controls {
     this.homeTrailButton.setAttribute('aria-pressed', String(home));
   }
 
-  setColony(ants: number, outside: number, stored: number, onMap: number): void {
+  setColony(stats: {
+    ants: number;
+    outside: number;
+    digging: number;
+    foodStored: number;
+    foodOnMap: number;
+    nestArea: number;
+    chambers: number;
+  }): void {
     const n = (value: number): string => value.toLocaleString('en-US');
-    setText(this.colony, `${n(ants)} ants (${n(outside)} out) · ${n(stored)} food stored · ${n(onMap)} on the map`);
+    setText(
+      this.colony,
+      `${n(stats.ants)} ants (${n(stats.outside)} out, ${n(stats.digging)} digging) · ` +
+        `nest ${n(stats.nestArea)} cells, ${n(stats.chambers)} ${stats.chambers === 1 ? 'chamber' : 'chambers'} · ` +
+        `food ${n(stats.foodStored)} stored, ${n(stats.foodOnMap)} on the map`,
+    );
   }
 
   setSeed(seed: number): void {

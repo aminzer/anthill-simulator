@@ -12,7 +12,7 @@ export interface WorldOptions {
 const NEST_CLEARING = 26;
 const WATER_LEVEL = 0.36;
 const SHORE_WIDTH = 0.025;
-const MOUND_RADIUS = 3;
+const MOUND_RADIUS = 2;
 const SHAFT_LENGTH = 7;
 const FOUNDING_CHAMBER_RADIUS = 4;
 
@@ -52,7 +52,7 @@ export function generateWorld({ width, height, seed }: WorldOptions): World {
   }
 
   // Surface: a bare mound around the entrance hole.
-  fillDisc(world, Layer.Surface, nestX, nestY, MOUND_RADIUS, Cell.Dirt);
+  fillDisc(world, Layer.Surface, nestX, nestY, MOUND_RADIUS, Cell.Mound);
   world.set(Layer.Surface, nestX, nestY, Cell.Entrance);
 
   // Underground: the entrance, a short tunnel, and the founding chamber.

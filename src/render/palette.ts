@@ -23,6 +23,7 @@ export const PALETTE: Record<Layer, Swatch[]> = {
     [Cell.Rock]: { color: [118, 118, 122], variance: 12 },
     [Cell.Water]: { color: [54, 106, 150], variance: 5 },
     [Cell.Entrance]: { color: [30, 22, 16], variance: 0 },
+    [Cell.Mound]: { color: [166, 136, 96], variance: 10 },
   }),
   [Layer.Underground]: table({
     [Cell.Soil]: { color: [70, 51, 38], variance: 6 },
@@ -37,6 +38,10 @@ export const BACKGROUND = '#12100e';
 
 export const ANT_COLOR = '#1b120b';
 export const FOOD_COLOR = [228, 68, 52] as const;
+/** A pellet of excavated soil being carried out. */
+export const SOIL_COLOR = [214, 170, 110] as const;
+/** Tint over soil the colony plans to dig. */
+export const PLAN_COLOR = [255, 232, 170] as const;
 /** Scent laid by ants carrying food: leads to food. */
 export const FOOD_TRAIL_COLOR = [255, 222, 74] as const;
 /** Scent laid by ants leaving the nest: leads home. */

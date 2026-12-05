@@ -3,6 +3,7 @@ import { Ant, AntState, Colony } from './ant';
 import { updateAnt } from './behavior';
 import { distanceField, UNREACHABLE } from './flowfield';
 import { FoodMap, placePile } from './food';
+import { Nest } from './nest';
 import {
   EVAPORATE_EVERY,
   FOOD_PER_CELL,
@@ -13,10 +14,13 @@ import {
   PILE_MIN_DISTANCE,
   PILE_SPAWN_BELOW,
   PILE_SPAWN_EVERY,
+  PLAN_AHEAD,
+  PLAN_EVERY,
+  wantedNestArea,
 } from './params';
 import { evaporationFactor, PheromoneField } from './pheromones';
 import { Rng } from './rng';
-import { Cell, Layer, type World } from './world';
+import { Layer, type World } from './world';
 import { generateWorld } from './worldgen';
 
 /** Tick 0 is 06:00 on day 1. */
@@ -30,8 +34,6 @@ export interface Fields {
   surfaceHome: Uint16Array;
   /** Underground: steps to the nearest entrance. */
   toEntrance: Uint16Array;
-  /** Underground: steps to the nearest chamber. */
-  toChamber: Uint16Array;
 }
 
 export interface SimulationOptions {
@@ -51,26 +53,39 @@ export class Simulation {
   /** Source of all randomness during the run, so runs are reproducible. */
   readonly rng: Rng;
   readonly colony = new Colony();
+  /** The building plan and excavation state of the nest. */
+  readonly nest: Nest;
   /** Food lying on the surface. */
   readonly food: FoodMap;
+  /** Food put down in the nest's chambers. */
+  readonly stores: FoodMap;
   /** Surface scent laid by outbound ants; it rises towards the nest. */
   readonly toHome: PheromoneField;
   /** Surface scent laid by ants carrying food; it rises towards the food. */
   readonly toFood: PheromoneField;
-  fields: Fields;
+  readonly fields: Fields;
   tick = 0;
-  private readonly fieldRevision: [number, number];
+  private readonly seenTopology: [number, number];
+  private seenNestRevision: number;
 
   constructor(seed: number, options: SimulationOptions = {}) {
     const { width = WORLD_WIDTH, height = WORLD_HEIGHT, ants = INITIAL_ANTS, piles = INITIAL_PILES } = options;
     this.seed = seed >>> 0;
     this.world = generateWorld({ width, height, seed: this.seed });
     this.rng = new Rng(this.seed ^ 0x5bd1e995);
+    this.nest = new Nest(this.world);
     this.food = new FoodMap(width, height);
+    this.stores = new FoodMap(width, height);
     this.toHome = new PheromoneField(width, height);
     this.toFood = new PheromoneField(width, height);
-    this.fields = this.buildFields();
-    this.fieldRevision = [this.world.revision[0], this.world.revision[1]];
+
+    const entrances = this.entranceCells();
+    this.fields = {
+      surfaceHome: distanceField(this.world, Layer.Surface, entrances),
+      toEntrance: distanceField(this.world, Layer.Underground, entrances),
+    };
+    this.seenTopology = [this.world.topology[0], this.world.topology[1]];
+    this.seenNestRevision = this.nest.revision;
 
     this.populate(ants);
     // The first pile is close by, so the colony finds something early on.
@@ -81,15 +96,11 @@ export class Simulation {
   /** Advances the simulation by one tick. */
   step(): void {
     this.tick++;
+    this.refreshFields();
 
-    const revision = this.world.revision;
-    if (revision[0] !== this.fieldRevision[0] || revision[1] !== this.fieldRevision[1]) {
-      this.fields = this.buildFields();
-      this.fieldRevision[0] = revision[0];
-      this.fieldRevision[1] = revision[1];
-    }
-
-    const ants = this.colony.ants;
+    const colony = this.colony;
+    colony.countStates();
+    const ants = colony.ants;
     for (let i = 0; i < ants.length; i++) updateAnt(ants[i], this);
 
     if (this.tick % EVAPORATE_EVERY === 0) {
@@ -100,11 +111,23 @@ export class Simulation {
     if (this.tick % PILE_SPAWN_EVERY === 0 && this.food.total < PILE_SPAWN_BELOW) {
       this.spawnPile(PILE_MIN_DISTANCE);
     }
+
+    if (this.tick % PLAN_EVERY === 0) this.planNest();
   }
 
   /** Drops food at a surface cell (used when the user feeds the colony). Returns units placed. */
   dropFood(x: number, y: number, radius = 2): number {
     return placePile(this.world, this.food, x, y, radius, FOOD_PER_CELL);
+  }
+
+  /** Open cells underground: tunnels and chambers. */
+  get nestArea(): number {
+    return this.nest.open.length;
+  }
+
+  /** Open cells the colony is aiming for; see wantedNestArea. */
+  get wantedNestArea(): number {
+    return wantedNestArea(this.colony.ants.length, this.colony.foodStored);
   }
 
   /** Day number, starting at 1. */
@@ -125,33 +148,49 @@ export class Simulation {
     return `${hh}:${mm}`;
   }
 
-  private buildFields(): Fields {
-    const world = this.world;
-    const entrances = world.entrances.map((e) => world.index(e.x, e.y));
-    const chambers: number[] = [];
-    const underground = world.cells[Layer.Underground];
-    for (let i = 0; i < underground.length; i++) {
-      if (underground[i] === Cell.Chamber) chambers.push(i);
-    }
-    return {
-      surfaceHome: distanceField(world, Layer.Surface, entrances),
-      toEntrance: distanceField(world, Layer.Underground, entrances),
-      toChamber: distanceField(world, Layer.Underground, chambers),
-    };
+  /** Plans more nest while the colony wants more room than is dug or already planned. */
+  private planNest(): void {
+    if (this.colony.ants.length === 0) return;
+    const nest = this.nest;
+    if (nest.pending >= PLAN_AHEAD) return;
+    if (this.nestArea + nest.pending >= this.wantedNestArea) return;
+    nest.plan(this.rng);
   }
 
-  /** Starts the colony in its chambers; the ants set out a few at a time. */
+  /** Brings the navigation maps up to date with any terrain or plan changes since the last tick. */
+  private refreshFields(): void {
+    const world = this.world;
+    const topology = world.topology;
+
+    if (topology[Layer.Surface] !== this.seenTopology[Layer.Surface]) {
+      this.seenTopology[Layer.Surface] = topology[Layer.Surface];
+      distanceField(world, Layer.Surface, this.entranceCells(), this.fields.surfaceHome);
+    }
+
+    if (topology[Layer.Underground] !== this.seenTopology[Layer.Underground]) {
+      this.seenTopology[Layer.Underground] = topology[Layer.Underground];
+      distanceField(world, Layer.Underground, this.entranceCells(), this.fields.toEntrance);
+      this.nest.rebuildChamberFields();
+    }
+
+    if (this.nest.revision !== this.seenNestRevision) {
+      this.seenNestRevision = this.nest.revision;
+      this.nest.rebuildDigField();
+    }
+  }
+
+  private entranceCells(): number[] {
+    return this.world.entrances.map((e) => this.world.index(e.x, e.y));
+  }
+
+  /** Starts the colony in its founding chamber; the ants set out a few at a time. */
   private populate(count: number): void {
     const world = this.world;
-    const chambers: number[] = [];
-    const underground = world.cells[Layer.Underground];
-    for (let i = 0; i < underground.length; i++) {
-      if (underground[i] === Cell.Chamber) chambers.push(i);
-    }
-    if (chambers.length === 0) return;
+    const home = this.nest.chambers[0];
+    if (!home) return;
 
     for (let id = 0; id < count; id++) {
-      const cell = chambers[this.rng.int(chambers.length)];
+      const cell = home.cells[this.rng.int(home.cells.length)];
       const ant = new Ant(
         id,
         (cell % world.width) + 0.5,

@@ -1,11 +1,15 @@
-import { AntState, type Ant } from './ant';
-import { downhill } from './flowfield';
+import { AntState, Cargo, type Ant } from './ant';
+import { downhill, UNREACHABLE } from './flowfield';
 import {
   ANT_SPEED,
+  DIG_TICKS,
   FOOD_TRAIL_FADE,
   GIVE_UP_AFTER,
   HOME_TRAIL_FADE,
   LOST_AFTER,
+  MAX_DIGGER_SHARE,
+  MOUND_GROWTH,
+  MOUND_MAX_RADIUS,
   NEST_SMELL_RADIUS,
   SENSE_ANGLE,
   SENSE_DISTANCE,
@@ -40,34 +44,68 @@ export function updateAnt(ant: Ant, sim: Simulation): void {
       goHome(ant, sim);
       break;
     case AntState.Storing:
-      if (follow(ant, sim, sim.fields.toChamber)) {
-        ant.state = AntState.Unloading;
-        ant.timer = 20 + sim.rng.int(50);
-      }
+      store(ant, sim);
       break;
     case AntState.Unloading:
       unload(ant, sim);
       break;
+    case AntState.ToDig:
+      goDig(ant, sim);
+      break;
+    case AntState.Digging:
+      dig(ant, sim);
+      break;
+    case AntState.Hauling:
+      if (follow(ant, sim, sim.fields.toEntrance)) emergeWithSoil(ant, sim);
+      break;
+    case AntState.Dumping:
+      dump(ant, sim);
+      break;
   }
+}
+
+// --- Choosing work ---------------------------------------------------------
+
+/** True if there is digging to do and not enough ants already on it. */
+function wantsDigger(sim: Simulation): boolean {
+  const { nest, colony } = sim;
+  if (nest.sites === 0) return false;
+  const limit = Math.min(Math.ceil(colony.ants.length * MAX_DIGGER_SHARE), nest.sites * 2 + 1);
+  return colony.diggers < limit;
+}
+
+function startDigging(ant: Ant, sim: Simulation): void {
+  ant.state = AntState.ToDig;
+  // Counted straight away so ants deciding later this tick see the job as taken.
+  sim.colony.census[AntState.ToDig]++;
 }
 
 // --- In the nest -----------------------------------------------------------
 
 function rest(ant: Ant, sim: Simulation): void {
   if (--ant.timer <= 0) {
-    ant.state = AntState.Leaving;
+    if (wantsDigger(sim)) startDigging(ant, sim);
+    else ant.state = AntState.Leaving;
     return;
   }
   if (sim.rng.chance(0.3)) shuffle(ant, sim, ANT_SPEED * 0.5, true);
 }
 
+function store(ant: Ant, sim: Simulation): void {
+  const chamber = sim.nest.chambers[ant.chamber];
+  if (chamber && !follow(ant, sim, chamber.field)) return;
+  ant.state = AntState.Unloading;
+  ant.timer = 20 + sim.rng.int(50);
+}
+
 function unload(ant: Ant, sim: Simulation): void {
   shuffle(ant, sim, ANT_SPEED * 0.6, true);
   if (--ant.timer > 0) return;
-  if (ant.carrying) {
-    ant.carrying = false;
+  if (ant.cargo === Cargo.Food) {
     sim.colony.foodStored++;
+    sim.stores.add(Math.floor(ant.x), Math.floor(ant.y), 1);
   }
+  ant.cargo = Cargo.None;
   ant.state = AntState.Resting;
   ant.timer = 30 + sim.rng.int(120);
 }
@@ -80,12 +118,96 @@ function emerge(ant: Ant, sim: Simulation): void {
   ant.trailAge = 0;
 }
 
-function enterNest(ant: Ant): void {
+/** Goes down the entrance the ant is standing on and decides what to do inside. */
+function enterNest(ant: Ant, sim: Simulation): void {
   ant.place(Math.floor(ant.x) + 0.5, Math.floor(ant.y) + 0.5, Layer.Underground);
+  if (ant.cargo === Cargo.None && wantsDigger(sim)) {
+    startDigging(ant, sim);
+    return;
+  }
+  ant.chamber = sim.nest.randomChamber(sim.rng);
   ant.state = AntState.Storing;
 }
 
-// --- On the surface --------------------------------------------------------
+// --- Digging ---------------------------------------------------------------
+
+function goDig(ant: Ant, sim: Simulation): void {
+  const field = sim.nest.digField;
+  const cx = Math.floor(ant.x);
+  const cy = Math.floor(ant.y);
+  if (field[sim.world.index(cx, cy)] === UNREACHABLE) {
+    // The work has been taken or finished; go foraging instead.
+    ant.state = AntState.Leaving;
+    return;
+  }
+  if (!follow(ant, sim, field)) return;
+
+  const cell = sim.nest.claimNear(cx, cy);
+  if (cell < 0) return; // Another ant claimed it this tick; the field catches up next tick.
+  ant.digCell = cell;
+  ant.state = AntState.Digging;
+  ant.timer = DIG_TICKS;
+  const width = sim.world.width;
+  ant.heading = Math.atan2(Math.floor(cell / width) + 0.5 - ant.y, (cell % width) + 0.5 - ant.x);
+}
+
+function dig(ant: Ant, sim: Simulation): void {
+  if (--ant.timer > 0) return;
+  sim.nest.finishDig(ant.digCell);
+  ant.digCell = -1;
+  ant.cargo = Cargo.Soil;
+  ant.state = AntState.Hauling;
+}
+
+/** Comes out with a load of soil and picks a spot on the rim of the mound to drop it. */
+function emergeWithSoil(ant: Ant, sim: Simulation): void {
+  const ex = Math.floor(ant.x);
+  const ey = Math.floor(ant.y);
+  ant.place(ex + 0.5, ey + 0.5, Layer.Surface);
+  ant.state = AntState.Dumping;
+  ant.targetX = ant.x;
+  ant.targetY = ant.y;
+
+  // Walk outwards in a random direction to the first cell that is not yet mound.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const angle = sim.rng.range(0, Math.PI * 2);
+    for (let r = 1; r <= MOUND_MAX_RADIUS; r += 0.5) {
+      const x = Math.floor(ex + 0.5 + Math.cos(angle) * r);
+      const y = Math.floor(ey + 0.5 + Math.sin(angle) * r);
+      const cell = sim.world.get(Layer.Surface, x, y);
+      if (!CELL_INFO[cell].walkable) break;
+      if (cell === Cell.Mound || cell === Cell.Entrance) continue;
+      ant.targetX = x + 0.5;
+      ant.targetY = y + 0.5;
+      return;
+    }
+  }
+}
+
+function dump(ant: Ant, sim: Simulation): void {
+  const dx = ant.targetX - ant.x;
+  const dy = ant.targetY - ant.y;
+  const distance = Math.hypot(dx, dy);
+
+  if (distance > ANT_SPEED) {
+    ant.heading = Math.atan2(dy, dx);
+    if (tryStep(ant, sim, ant.heading)) return;
+    // Something is in the way: this spot will do.
+  }
+
+  const cx = Math.floor(ant.x);
+  const cy = Math.floor(ant.y);
+  const ground = sim.world.get(Layer.Surface, cx, cy);
+  const canBuild = ground === Cell.Grass || ground === Cell.Dirt || ground === Cell.Sand;
+  if (canBuild && sim.rng.chance(MOUND_GROWTH)) sim.world.set(Layer.Surface, cx, cy, Cell.Mound);
+
+  ant.cargo = Cargo.None;
+  ant.state = AntState.Returning;
+  // It only just stepped out, so it needs no trail to find the entrance again.
+  ant.timer = LOST_AFTER + 1;
+}
+
+// --- Foraging --------------------------------------------------------------
 
 function search(ant: Ant, sim: Simulation): void {
   const cx = Math.floor(ant.x);
@@ -93,7 +215,7 @@ function search(ant: Ant, sim: Simulation): void {
   ant.trailAge++;
 
   if (sim.food.takeNear(cx, cy)) {
-    ant.carrying = true;
+    ant.cargo = Cargo.Food;
     ant.state = AntState.Returning;
     ant.trailAge = 0;
     ant.timer = 0;
@@ -118,7 +240,7 @@ function goHome(ant: Ant, sim: Simulation): void {
   const cy = Math.floor(ant.y);
   ant.timer++;
 
-  if (ant.carrying) {
+  if (ant.cargo === Cargo.Food) {
     ant.trailAge++;
     sim.toFood.deposit(cx, cy, Math.exp(-ant.trailAge * FOOD_TRAIL_FADE));
   }
@@ -130,7 +252,7 @@ function goHome(ant: Ant, sim: Simulation): void {
   const stepsFromNest = home[sim.world.index(cx, cy)];
   const direct = stepsFromNest <= NEST_SMELL_RADIUS || ant.timer > LOST_AFTER;
   if (direct || !steer(ant, sim, sim.toHome, false)) {
-    if (follow(ant, sim, home)) enterNest(ant);
+    if (follow(ant, sim, home)) enterNest(ant, sim);
   } else {
     advance(ant, sim);
   }

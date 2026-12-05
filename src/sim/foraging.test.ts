@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AntState } from './ant';
+import { AntState, Cargo } from './ant';
 import { distanceField, downhill, UNREACHABLE } from './flowfield';
 import { FoodMap, placePile } from './food';
 import { evaporationFactor, PheromoneField } from './pheromones';
@@ -129,7 +129,7 @@ describe('foraging', () => {
     expect(sim.colony.foodStored).toBeGreaterThan(50);
 
     // Food is neither created nor lost on the way home (spawned piles aside).
-    const carried = sim.colony.ants.filter((ant) => ant.carrying).length;
+    const carried = sim.colony.ants.filter((ant) => ant.cargo === Cargo.Food).length;
     expect(sim.colony.foodStored + carried + sim.food.total).toBeGreaterThanOrEqual(foodAtStart);
   });
 
@@ -137,7 +137,7 @@ describe('foraging', () => {
     const sim = new Simulation(7);
     for (let tick = 0; tick < 4000; tick++) sim.step();
     for (const ant of sim.colony.ants) {
-      if (!ant.carrying) continue;
+      if (ant.cargo !== Cargo.Food) continue;
       expect([AntState.Returning, AntState.Storing, AntState.Unloading]).toContain(ant.state);
     }
   });
