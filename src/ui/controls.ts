@@ -10,20 +10,15 @@ const TOAST_MS = 3200;
 
 export interface ControlHandlers {
   togglePause(): void;
+  openMenu(): void;
   setTool(tool: Tool): void;
   toggleGuide(): void;
   toggleCharts(): void;
   toggleRain(): void;
-  saveToBrowser(): void;
-  loadFromBrowser(): void;
-  saveToFile(): void;
-  loadFromFile(file: File): void;
   setSpeed(index: number): void;
   setLayer(layer: Layer): void;
   toggleFoodTrail(): void;
   toggleHomeTrail(): void;
-  generate(seedText: string): void;
-  random(): void;
   fit(): void;
 }
 
@@ -104,14 +99,10 @@ export class Controls {
   private readonly chartsButton = el<HTMLButtonElement>('btn-charts');
   private readonly rainButton = el<HTMLButtonElement>('btn-rain');
   private raining = false;
-  private readonly saveMenu = new Dropdown(el<HTMLButtonElement>('btn-save-menu'), el('save-menu'));
-  private readonly loadBrowserButton = el<HTMLButtonElement>('btn-load-browser');
-  private readonly saveSlot = el('save-slot');
   private readonly toastBox = el('toast');
   private toastTimer = 0;
   private readonly foodTrailButton = el<HTMLButtonElement>('btn-food-trail');
   private readonly homeTrailButton = el<HTMLButtonElement>('btn-home-trail');
-  private readonly seedInput = el<HTMLInputElement>('seed');
   private readonly clock = el('hud-clock');
   private readonly sky = el('hud-sky');
   private readonly colony = el('hud-colony');
@@ -135,6 +126,7 @@ export class Controls {
 
   constructor(handlers: ControlHandlers) {
     this.pauseButton.addEventListener('click', () => handlers.togglePause());
+    el('btn-menu').addEventListener('click', () => handlers.openMenu());
 
     const speedList = el('speed-menu');
     SPEEDS.forEach((speed, index) => {
@@ -165,42 +157,15 @@ export class Controls {
     this.chartsButton.addEventListener('click', () => handlers.toggleCharts());
     this.rainButton.addEventListener('click', () => handlers.toggleRain());
 
-    const choose = (id: string, action: () => void): void => {
-      el(id).addEventListener('click', () => {
-        this.saveMenu.set(false);
-        action();
-      });
-    };
-    const fileInput = el<HTMLInputElement>('save-file');
-    choose('btn-save-browser', () => handlers.saveToBrowser());
-    choose('btn-load-browser', () => handlers.loadFromBrowser());
-    choose('btn-save-file', () => handlers.saveToFile());
-    choose('btn-load-file', () => fileInput.click());
-    fileInput.addEventListener('change', () => {
-      const file = fileInput.files?.[0];
-      // Cleared so that picking the same file again still counts as a change.
-      fileInput.value = '';
-      if (file) handlers.loadFromFile(file);
-    });
-
     this.foodTrailButton.addEventListener('click', () => handlers.toggleFoodTrail());
     this.homeTrailButton.addEventListener('click', () => handlers.toggleHomeTrail());
 
-    el('btn-generate').addEventListener('click', () => handlers.generate(this.seedInput.value));
-    el('btn-random').addEventListener('click', () => handlers.random());
     el('btn-fit').addEventListener('click', () => handlers.fit());
 
     // A mouse click should not leave focus on a button, or Space would press it again instead of pausing.
     document.querySelector('.bar')?.addEventListener('click', (event) => {
       const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (event instanceof MouseEvent && event.detail > 0 && button) button.blur();
-    });
-
-    this.seedInput.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
-        handlers.generate(this.seedInput.value);
-        this.seedInput.blur();
-      }
     });
   }
 
@@ -242,18 +207,11 @@ export class Controls {
     this.chartsButton.setAttribute('aria-pressed', String(open));
   }
 
-  /** Closes whichever menu is open. Returns whether one was. */
-  closeMenus(): boolean {
-    const open = this.speedMenu.isOpen || this.saveMenu.isOpen;
+  /** Closes the list of speeds if it is open. Returns whether it was. */
+  closeSpeedMenu(): boolean {
+    const open = this.speedMenu.isOpen;
     this.speedMenu.set(false);
-    this.saveMenu.set(false);
     return open;
-  }
-
-  /** Says what the browser is keeping, e.g. "день 3, 14:20"; null when it keeps nothing. */
-  setSaveSlot(summary: string | null): void {
-    this.loadBrowserButton.disabled = summary === null;
-    setText(this.saveSlot, summary ?? 'пока ничего не сохранено');
   }
 
   /** Shows a short message for a few seconds. */
@@ -342,10 +300,6 @@ export class Controls {
   setSky(sky: SkySnapshot): void {
     const phase = sky.night ? 'Ночь' : sky.light >= 1 ? 'День' : sky.timeOfDay < 0.5 ? 'Рассвет' : 'Сумерки';
     setText(this.sky, `${phase}, ${sky.raining ? 'дождь' : 'ясно'}`);
-  }
-
-  setSeed(seed: number): void {
-    this.seedInput.value = String(seed);
   }
 
   setClock(day: number, clock: string, tick: number): void {

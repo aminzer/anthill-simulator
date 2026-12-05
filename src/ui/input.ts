@@ -15,8 +15,10 @@ export interface InputHandlers {
   setTool(tool: Tool): void;
   toggleGuide(): void;
   toggleCharts(): void;
-  /** Escape: close whatever is open. */
+  /** Escape: close whatever is open, or open the menu if nothing is. */
   dismiss(): void;
+  /** True while a dialog covers the page; the keys that drive the map and the simulation then do nothing. */
+  modal(): boolean;
   /** The user moved the view by dragging or with the keys. */
   panned(): void;
   /** A click on the map that was not a drag, as a point in world cells (with fractions). */
@@ -117,7 +119,15 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
   );
 
   window.addEventListener('keydown', (event) => {
-    if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    // Escape works from anywhere, a text field included.
+    if (event.code === 'Escape') {
+      handlers.dismiss();
+      event.preventDefault();
+      return;
+    }
+    if (handlers.modal() || isTyping(event)) return;
 
     if (event.code in PAN_KEYS) {
       held.add(event.code);
@@ -165,9 +175,6 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
         break;
       case 'KeyC':
         handlers.toggleCharts();
-        break;
-      case 'Escape':
-        handlers.dismiss();
         break;
       // The keys that carry < and >, as in a video player. Read by position, so any keyboard layout will do.
       case 'Period':

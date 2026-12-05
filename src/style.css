@@ -174,7 +174,6 @@ input:focus-visible {
 #btn-rain[aria-pressed='true'],
 #btn-charts[aria-pressed='true'],
 #btn-speed[aria-expanded='true'],
-#btn-save-menu[aria-expanded='true'],
 #btn-guide[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-text);
@@ -217,24 +216,6 @@ input:focus-visible {
 
 .swatch.home-trail {
   background: rgb(196, 156, 255);
-}
-
-.seed {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-
-.seed input {
-  width: 9ch;
-  padding: 4px 7px;
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-  font-variant-numeric: tabular-nums;
 }
 
 /* The right-hand column: the colony panel and, under it, the card for whatever is selected. */
@@ -545,11 +526,6 @@ input:focus-visible {
   background: var(--control-hover);
 }
 
-.popover button:disabled {
-  color: var(--text-dim);
-  cursor: default;
-}
-
 .popover small {
   font-size: 11px;
   color: var(--text-dim);
@@ -576,11 +552,237 @@ input:focus-visible {
   font-weight: 600;
 }
 
-.popover hr {
-  width: 100%;
-  margin: 3px 0;
-  border: 0;
-  border-top: 1px solid var(--panel-border);
+/* The main menu: a dialog in the middle of the page, with everything behind it dimmed and out of reach. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 6, 5, 0.62);
+  backdrop-filter: blur(2px);
+}
+
+.dialog {
+  width: min(480px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px 18px 16px;
+  line-height: 1.45;
+  background: rgba(24, 20, 17, 0.98);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.6);
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog h2 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--accent);
+}
+
+.dialog h3 {
+  margin: 18px 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.dialog p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.dialog small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--text-dim);
+}
+
+.dialog .note {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.dialog .current {
+  padding: 7px 10px;
+  background: rgba(255, 240, 210, 0.06);
+  border-radius: 6px;
+}
+
+.dialog .current b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+}
+
+/* Buttons that say what they do in a second, smaller line. */
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.choices button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: normal;
+}
+
+/* The saves kept in the browser, one to a line, each with what can be done to it. */
+.saves {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 208px;
+  margin: 8px 0 6px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.saves li {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 5px 5px 5px 10px;
+  background: rgba(255, 240, 210, 0.05);
+  border-radius: 6px;
+}
+
+.saves .what {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+
+.saves b,
+.saves small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saves b {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.saves button {
+  flex: none;
+}
+
+/* A button in a line of the list that holds only an icon. */
+.saves .tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 0 9px;
+  color: var(--text-dim);
+}
+
+.saves .tool:hover {
+  color: var(--text);
+}
+
+.tool svg {
+  width: 15px;
+  height: 15px;
+  fill: currentColor;
+}
+
+/* Carrying on from a save is what the list is for, so that button stands out. */
+.saves .play {
+  color: var(--accent);
+}
+
+.saves .play:hover {
+  color: var(--accent-text);
+  background: var(--accent);
+}
+
+.saves .delete:hover {
+  color: #ffb4a4;
+}
+
+.delete span,
+.delete.armed svg {
+  display: none;
+}
+
+/* After the first click the button asks, and looks like the danger it is. */
+.saves .delete.armed {
+  color: #ffd9cf;
+  background: rgba(200, 70, 50, 0.4);
+  border-color: rgba(230, 110, 90, 0.6);
+  font-weight: 600;
+}
+
+.delete.armed span {
+  display: inline;
+}
+
+.dialog button:disabled {
+  color: var(--text-dim);
+  background: rgba(255, 240, 210, 0.04);
+  cursor: default;
+}
+
+.key {
+  margin: 12px 0 10px;
+}
+
+.key label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+}
+
+.key div {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.key input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+}
+
+@media (max-width: 460px) {
+  .choices {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* The charts: a panel over the bottom-left corner of the map, above the status line. */
@@ -741,7 +943,8 @@ input:focus-visible {
   position: absolute;
   left: 50%;
   bottom: 64px;
-  z-index: 7;
+  /* Above the menu, which reports what it did the same way. */
+  z-index: 9;
   max-width: calc(100% - 24px);
   padding: 8px 14px;
   transform: translateX(-50%);

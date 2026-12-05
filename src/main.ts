@@ -18,7 +18,8 @@ import { count, n } from './ui/format';
 import { Guide } from './ui/guide';
 import { attachInput } from './ui/input';
 import { Inspector } from './ui/inspector';
-import { download, readFile, readSlot, slotInfo, writeSlot } from './ui/storage';
+import { Menu } from './ui/menu';
+import { browserStore, download, readFile, SaveShelf } from './ui/storage';
 
 /** Longest stretch of real time one frame may account for, e.g. after the tab was in the background. */
 const MAX_FRAME_MS = 250;
@@ -39,6 +40,9 @@ const camera = new Camera(WORLD_WIDTH, WORLD_HEIGHT);
 const renderer = new Renderer(canvas);
 const stepper = new FixedStepper(1000 / TICKS_PER_SECOND);
 
+/** The saves kept in the browser. */
+const saves = new SaveShelf(browserStore());
+
 let sim = new Simulation(seedFromUrl() ?? randomSeed());
 let paused = false;
 let speedIndex = 0;
@@ -54,21 +58,31 @@ let follow = false;
 
 const controls = new Controls({
   togglePause,
+  openMenu: () => menu.open(),
   setTool,
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
   toggleRain,
-  saveToBrowser,
-  loadFromBrowser,
-  saveToFile,
-  loadFromFile,
   setSpeed,
   setLayer: (next) => setLayer(next),
   toggleFoodTrail,
   toggleHomeTrail,
-  generate: (text) => newWorld(text.trim() === '' ? randomSeed() : parseSeed(text)),
-  random: () => newWorld(randomSeed()),
   fit: () => camera.fit(),
+});
+
+// While the menu is up the simulation stands still; it carries on as it was once the menu closes.
+const menu = new Menu(document.getElementById('menu') as HTMLElement, {
+  toggled: (open) => {
+    if (open) showSaves();
+  },
+  save: saveToBrowser,
+  load: (id) => restore(saves.read(id)),
+  download: downloadSave,
+  remove: deleteSave,
+  loadFromFile,
+  generate: (key) => newWorld(parseSeed(key)),
+  random: () => newWorld(randomSeed()),
+  restart: () => newWorld(sim.seed),
 });
 
 const guide = new Guide(document.getElementById('guide') as HTMLElement, (open) => controls.setGuideOpen(open));
@@ -94,11 +108,15 @@ const updateHeldKeys = attachInput(canvas, camera, {
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
   dismiss: () => {
-    // Escape closes one thing at a time: a menu, the guide, then the selection.
-    if (controls.closeMenus()) return;
-    if (guide.isOpen) guide.close();
-    else select(null);
+    // Escape closes one thing at a time: the list of speeds, the menu, the guide, then the
+    // selection. With nothing left to close, it opens the menu.
+    if (controls.closeSpeedMenu()) return;
+    if (menu.isOpen) menu.close();
+    else if (guide.isOpen) guide.close();
+    else if (selection) select(null);
+    else menu.open();
   },
+  modal: () => menu.isOpen,
   panned: () => setFollow(false),
   toggleLayer: () => setLayer(layer === Layer.Surface ? Layer.Underground : Layer.Surface),
   fit: () => {
@@ -181,28 +199,47 @@ function when(tick: number): string {
   return `день ${dayOf(tick)}, ${clockOf(tick)}`;
 }
 
-function showSaveSlot(): void {
-  const info = slotInfo();
-  controls.setSaveSlot(info ? `ключ ${info.seed} · ${when(info.tick)}` : null);
+/** "5 декабря в 19:40" for a moment of real time. */
+function savedWhen(time: number): string {
+  return new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+}
+
+function showSaves(): void {
+  menu.setSaves(
+    saves.list().map((saved) => ({
+      id: saved.id,
+      title: `День ${dayOf(saved.tick)}, ${clockOf(saved.tick)} · ${count(saved.workers, 'муравей', 'муравья', 'муравьёв')}`,
+      detail: `Ключ ${saved.seed} · сохранено ${savedWhen(saved.savedAt)}`,
+    })),
+  );
 }
 
 function saveToBrowser(): void {
   try {
-    writeSlot(saveSimulation(sim));
-    controls.toast(`Сохранено в браузере: ${when(sim.tick)}`);
+    saves.add(saveSimulation(sim));
+    controls.toast(`Сохранено: ${when(sim.tick)}`);
   } catch {
-    controls.toast('Не удалось сохранить: браузер не даёт места для хранения');
+    controls.toast('Не удалось сохранить: в браузере нет места. Удалите ненужные сохранения');
   }
-  showSaveSlot();
+  showSaves();
 }
 
-function loadFromBrowser(): void {
-  restore(readSlot());
-}
-
-function saveToFile(): void {
-  download(saveSimulation(sim), `muraveynik-${sim.seed}-den-${sim.day}.json`);
+function downloadSave(id: string): void {
+  const saved = saves.list().find((entry) => entry.id === id);
+  const text = saves.text(id);
+  if (!saved || text === null) {
+    controls.toast('Это сохранение не найдено');
+    showSaves();
+    return;
+  }
+  download(text, `muraveynik-${saved.seed}-den-${dayOf(saved.tick)}.json`);
   controls.toast('Файл сохранения скачан');
+}
+
+function deleteSave(id: string): void {
+  saves.remove(id);
+  controls.toast('Сохранение удалено');
+  showSaves();
 }
 
 function loadFromFile(file: File): void {
@@ -213,10 +250,10 @@ function loadFromFile(file: File): void {
 function restore(data: unknown): void {
   try {
     adopt(loadSimulation(data));
-    controls.toast(`Загружено: ${when(sim.tick)}`);
+    controls.toast(`Мир открыт: ${when(sim.tick)}`);
   } catch (error) {
     if (!(error instanceof SaveError)) throw error;
-    controls.toast('Не удалось загрузить: это не сохранение муравейника или оно повреждено');
+    controls.toast('Не удалось открыть: это не сохранение муравейника или оно повреждено');
   }
 }
 
@@ -305,15 +342,16 @@ function newWorld(seed: number): void {
   adopt(new Simulation(seed));
 }
 
-/** Makes a simulation the one on screen. */
+/** Makes a simulation the one on screen. Every way of getting one starts in the menu, so the menu closes. */
 function adopt(next: Simulation): void {
   sim = next;
+  menu.close();
   select(null);
   charts.reset();
   charts.update(sim.history);
   stepper.reset();
   renderer.setWorld(sim.world);
-  controls.setSeed(sim.seed);
+  menu.setSeed(sim.seed);
   controls.setClock(sim.day, sim.clock, sim.tick);
   showColony();
   showHover();
@@ -381,7 +419,7 @@ function frame(now: number): void {
 
   updateHeldKeys(dt);
 
-  if (!paused) {
+  if (!paused && !menu.isOpen) {
     const steps = stepper.advance(dt * SPEEDS[speedIndex]);
     for (let i = 0; i < steps; i++) sim.step();
     hudTicks += steps;
@@ -425,14 +463,14 @@ function frame(now: number): void {
 }
 
 renderer.setWorld(sim.world);
-controls.setSeed(sim.seed);
+menu.setSeed(sim.seed);
 controls.setPaused(paused);
 controls.setSpeed(speedIndex);
 controls.setLayer(layer);
 controls.setTrails(showFoodTrail, showHomeTrail);
 controls.setGuideOpen(false);
 controls.setChartsOpen(false);
-showSaveSlot();
+showSaves();
 setTool(tool);
 showColony();
 requestAnimationFrame(frame);
@@ -448,6 +486,7 @@ if (import.meta.env.DEV) {
       renderer,
       guide,
       charts,
+      menu,
       select,
       get selection() {
         return selection;
