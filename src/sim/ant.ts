@@ -62,6 +62,15 @@ export const Cargo = {
 } as const;
 export type Cargo = (typeof Cargo)[keyof typeof Cargo];
 
+/** How an ant's life ended, if it has. */
+export const Fate = {
+  Alive: 0,
+  OldAge: 1,
+  Hunger: 2,
+  Spider: 3,
+} as const;
+export type Fate = (typeof Fate)[keyof typeof Fate];
+
 export class Ant {
   readonly id: number;
   /** Position in cells; the integer part is the cell the ant stands on. */
@@ -95,6 +104,8 @@ export class Ant {
   lifespan = Infinity;
   /** Ticks of activity left before it starves; eating tops it up. */
   energy = ANT_MAX_ENERGY;
+  /** Stays Alive until the ant is removed from the colony; then it says why. */
+  fate: Fate = Fate.Alive;
   /** Small sideways offset so ants in a narrow tunnel do not all walk the same line. */
   readonly lane: number;
 

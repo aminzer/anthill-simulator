@@ -1,6 +1,7 @@
 import { SPEEDS } from '../config';
 import type { Camera } from '../render/camera';
 import type { Point } from '../sim/world';
+import type { Tool } from './controls';
 
 export interface InputHandlers {
   togglePause(): void;
@@ -9,8 +10,14 @@ export interface InputHandlers {
   fit(): void;
   toggleFoodTrail(): void;
   toggleHomeTrail(): void;
-  /** A click on the map that was not a drag. */
-  click(cell: Point): void;
+  setTool(tool: Tool): void;
+  toggleGuide(): void;
+  /** Escape: close whatever is open. */
+  dismiss(): void;
+  /** The user moved the view by dragging or with the keys. */
+  panned(): void;
+  /** A click on the map that was not a drag, as a point in world cells (with fractions). */
+  click(point: Point): void;
   /** The cell under the pointer, or null when the pointer leaves the map view. */
   hover(cell: Point | null): void;
 }
@@ -66,6 +73,7 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
   canvas.addEventListener('pointermove', (event) => {
     if (dragging) {
       travelled = Math.max(travelled, Math.hypot(event.clientX - downX, event.clientY - downY));
+      if (travelled >= CLICK_SLOP) handlers.panned();
       camera.panBy(event.clientX - lastX, event.clientY - lastY);
       lastX = event.clientX;
       lastY = event.clientY;
@@ -84,8 +92,7 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
     endDrag(event);
     if (!wasClick) return;
     const p = local(event);
-    const world = camera.screenToWorld(p.x, p.y);
-    handlers.click({ x: Math.floor(world.x), y: Math.floor(world.y) });
+    handlers.click(camera.screenToWorld(p.x, p.y));
   });
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('pointerleave', () => {
@@ -135,6 +142,18 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
       case 'KeyH':
         handlers.toggleHomeTrail();
         break;
+      case 'KeyI':
+        handlers.setTool('inspect');
+        break;
+      case 'KeyE':
+        handlers.setTool('food');
+        break;
+      case 'KeyG':
+        handlers.toggleGuide();
+        break;
+      case 'Escape':
+        handlers.dismiss();
+        break;
       case 'Equal':
       case 'NumpadAdd':
         camera.zoomAt(camera.viewWidth / 2, camera.viewHeight / 2, KEY_ZOOM_STEP);
@@ -168,6 +187,7 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
     }
     const distance = (KEY_PAN_SPEED * dtMs) / 1000;
     camera.panBy(dx * distance, dy * distance);
+    if (dx !== 0 || dy !== 0) handlers.panned();
   };
 }
 

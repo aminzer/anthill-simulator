@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AntState } from './ant';
+import { AntState, Fate } from './ant';
 import { BroodStage, type Mouth } from './colony';
 import { removeAnt } from './lifecycle';
-import { EGG_TICKS, LARVA_STARVES_AFTER, LARVA_TICKS, LAY_EVERY, PUPA_TICKS } from './params';
+import { EGG_TICKS, LARVA_STARVES_AFTER, LARVA_TICKS, LAY_EVERY, PUPA_TICKS, YOUNG_AGE } from './params';
 import { Simulation } from './simulation';
 
 /** No food anywhere and none on the way. */
@@ -167,6 +167,7 @@ describe('death', () => {
     expect(sim.colony.ants).not.toContain(ant);
     expect(sim.colony.stats.diedOfAge).toBe(1);
     expect(sim.colony.stats.starved).toBe(0);
+    expect(ant.fate).toBe(Fate.OldAge);
   });
 
   it('takes an ant that runs out of energy', () => {
@@ -176,6 +177,28 @@ describe('death', () => {
     run(sim, 1);
     expect(sim.colony.ants).not.toContain(ant);
     expect(sim.colony.stats.starved).toBe(1);
+    expect(ant.fate).toBe(Fate.Hunger);
+  });
+
+  it('keeps young workers in the nest until they are old enough to forage', () => {
+    // Plenty in the stores, so nobody has to go out for a meal.
+    const sim = new Simulation(6, { ants: 30, stores: 4000, environment: false, predators: false });
+    const { ants } = sim.colony;
+    for (const ant of ants) {
+      ant.age = 0;
+      ant.lifespan = Infinity;
+    }
+    const foragers = (): number => sim.colony.census[AntState.Searching];
+
+    for (let tick = 0; tick < YOUNG_AGE - 1; tick++) {
+      sim.step();
+      if (foragers() > 0) break;
+    }
+    expect(foragers()).toBe(0);
+    expect(sim.tick).toBe(YOUNG_AGE - 1);
+
+    // Once they come of age, the first of them go looking for food.
+    runUntil(sim, 3000, () => foragers() > 0);
   });
 
   it('frees the cell a dying digger had claimed', () => {
@@ -186,7 +209,7 @@ describe('death', () => {
     const index = digging();
     const cell = sim.colony.ants[index].digCell;
     expect(sim.nest.claimed[cell]).toBe(1);
-    removeAnt(sim, index);
+    removeAnt(sim, index, Fate.OldAge);
     expect(sim.nest.claimed[cell]).toBe(0);
     // The cell is still planned, so another ant can take the job over.
     expect(sim.nest.planned[cell]).not.toBe(0);
@@ -200,7 +223,7 @@ describe('death', () => {
     const index = nursing();
     const mouth = sim.colony.ants[index].mouth!;
     expect(mouth.reserved).toBe(true);
-    removeAnt(sim, index);
+    removeAnt(sim, index, Fate.OldAge);
     expect(mouth.reserved).toBe(false);
   });
 });

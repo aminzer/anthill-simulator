@@ -66,8 +66,11 @@ export const HUNGRY_BELOW = 4500;
 export const STARVING_BELOW = 2200;
 export const LIFESPAN_MIN = TICKS_PER_DAY * 5.5;
 export const LIFESPAN_MAX = TICKS_PER_DAY * 8;
-/** Ants younger than this stay in the nest: they nurse, dig or rest, but do not forage. */
-export const YOUNG_AGE = TICKS_PER_DAY / 3;
+/**
+ * Ants younger than this stay in the nest: they nurse, dig or rest, but do not forage.
+ * Real workers do the same, moving on to the risky outdoor work only later in life.
+ */
+export const YOUNG_AGE = TICKS_PER_DAY * 1.5;
 
 // Queen
 export const QUEEN_MAX_ENERGY = 12000;
@@ -97,7 +100,7 @@ export const PUPA_TICKS = 900;
 export const INITIAL_PILES = 6;
 export const FOOD_PER_CELL = 16;
 /** Every this many ticks a new pile appears if the map is running low. */
-export const PILE_SPAWN_EVERY = 1500;
+export const PILE_SPAWN_EVERY = 2400;
 export const PILE_SPAWN_BELOW = 2000;
 export const PILE_MIN_DISTANCE = 34;
 /** Piles turn up no further than this many steps from the nest, where foragers can find them. */

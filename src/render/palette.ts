@@ -65,3 +65,5 @@ export const NIGHT_TINT = [8, 14, 44, 0.62] as const;
 /** Laid over the surface in rain. */
 export const RAIN_TINT = [52, 62, 80, 0.26] as const;
 export const RAIN_COLOR = [196, 214, 238] as const;
+/** The ring round the selected creature, and the lines that show how it finds its way. */
+export const SELECTION_COLOR = 'rgba(255, 255, 255, 0.95)';

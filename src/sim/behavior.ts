@@ -29,9 +29,9 @@ import type { Simulation } from './simulation';
 import { Cell, CELL_INFO, Layer } from './world';
 
 /** A sensor reading for ground the ant cannot walk on. */
-const BLOCKED = -1;
+export const BLOCKED = -1;
 /** Added to a sensor reading when food itself is in reach, so it always beats a trail. */
-const FOOD_IN_SIGHT = 100;
+export const FOOD_IN_SIGHT = 100;
 /** How close an ant must get to the queen or a larva to hand over a meal. */
 const FEED_REACH = 0.8;
 
@@ -134,10 +134,7 @@ function eatOne(ant: Ant): void {
 function rest(ant: Ant, sim: Simulation): void {
   if (--ant.timer <= 0) {
     if (takeNestJob(ant, sim)) return;
-    // Nothing to do indoors. The young wait for work; older ants go out to forage,
-    // and so does anyone hungry enough once the stores are bare.
-    if (ant.age < YOUNG_AGE && ant.energy >= HUNGRY_BELOW) ant.timer = 60 + sim.rng.int(180);
-    else goOut(ant, sim);
+    goOut(ant, sim);
     return;
   }
   if (sim.rng.chance(0.3)) shuffle(ant, sim, ANT_SPEED * 0.5, true);
@@ -151,9 +148,16 @@ function staysIn(ant: Ant, sim: Simulation): boolean {
   return sim.env.shelter && (ant.energy >= HUNGRY_BELOW || sim.stores.total > 0);
 }
 
-/** Sets off to forage, or settles down to wait if this is no time to be outside. */
+/**
+ * What an ant does with no work indoors. The young wait for some to turn up; older
+ * ants set off to forage, unless this is no time to be outside. Anyone hungry enough
+ * goes out once the stores are bare.
+ */
 function goOut(ant: Ant, sim: Simulation): void {
-  if (staysIn(ant, sim)) {
+  if (ant.age < YOUNG_AGE && ant.energy >= HUNGRY_BELOW) {
+    ant.state = AntState.Resting;
+    ant.timer = 60 + sim.rng.int(180);
+  } else if (staysIn(ant, sim)) {
     ant.state = AntState.Resting;
     ant.timer = 120 + sim.rng.int(240);
   } else {
@@ -484,7 +488,8 @@ function steer(ant: Ant, sim: Simulation, field: PheromoneField, seekFood: boole
   return found;
 }
 
-function sense(ant: Ant, sim: Simulation, field: PheromoneField, offset: number, seekFood: boolean): number {
+/** What one of the ant's three sensors reads, at the given angle off its heading. */
+export function sense(ant: Ant, sim: Simulation, field: PheromoneField, offset: number, seekFood: boolean): number {
   const angle = ant.heading + offset;
   const sx = Math.floor(ant.x + Math.cos(angle) * SENSE_DISTANCE);
   const sy = Math.floor(ant.y + Math.sin(angle) * SENSE_DISTANCE);

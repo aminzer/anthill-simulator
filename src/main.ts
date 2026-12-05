@@ -2,20 +2,30 @@ import './style.css';
 import { SPEEDS, TICKS_PER_SECOND, WORLD_HEIGHT, WORLD_WIDTH } from './config';
 import { Camera } from './render/camera';
 import { Renderer } from './render/renderer';
+import { Fate } from './sim/ant';
 import { BroodStage } from './sim/colony';
+import { describeMovement, pick, stillThere, type Movement, type Selection } from './sim/inspect';
 import { QUEEN_MAX_ENERGY, SPIDER_HEALTH } from './sim/params';
 import { parseSeed, randomSeed } from './sim/rng';
 import { Simulation } from './sim/simulation';
 import { spawnSpider } from './sim/spiders';
 import { FixedStepper } from './sim/stepper';
 import { Cell, CELL_INFO, Layer, type Point } from './sim/world';
-import { Controls } from './ui/controls';
+import { Controls, type Tool } from './ui/controls';
 import { count, n } from './ui/format';
+import { Guide } from './ui/guide';
 import { attachInput } from './ui/input';
+import { Inspector } from './ui/inspector';
 
 /** Longest stretch of real time one frame may account for, e.g. after the tab was in the background. */
 const MAX_FRAME_MS = 250;
 const HUD_INTERVAL_MS = 500;
+/** How often the card for the selected creature is refreshed. */
+const CARD_INTERVAL_MS = 150;
+/** A click selects the nearest creature within this many screen pixels (and never less than most of a cell). */
+const PICK_RADIUS_PX = 14;
+/** Share of the remaining distance the camera covers each frame while following. */
+const FOLLOW_EASING = 0.16;
 /** The address-bar parameter that carries the world's seed, so a link reopens the same world. */
 const SEED_PARAM = 'generation-key';
 
@@ -31,11 +41,18 @@ let layer: Layer = Layer.Surface;
 let hover: Point | null = null;
 let showFoodTrail = true;
 let showHomeTrail = false;
+let tool: Tool = 'inspect';
+/** The creature the user clicked on, if any. */
+let selection: Selection | null = null;
+/** Whether the camera keeps the selection in the middle of the view. */
+let follow = false;
 
 const controls = new Controls({
   togglePause,
+  setTool,
+  toggleGuide: () => guide.toggle(),
   setSpeed,
-  setLayer,
+  setLayer: (next) => setLayer(next),
   toggleFoodTrail,
   toggleHomeTrail,
   generate: (text) => newWorld(text.trim() === '' ? randomSeed() : parseSeed(text)),
@@ -43,16 +60,41 @@ const controls = new Controls({
   fit: () => camera.fit(),
 });
 
+const guide = new Guide(document.getElementById('guide') as HTMLElement, (open) => controls.setGuideOpen(open));
+
+const inspector = new Inspector(document.getElementById('inspector') as HTMLElement, {
+  close: () => select(null),
+  setFollow: (on) => {
+    follow = on;
+  },
+  openGuide: (topicId) => guide.open(topicId),
+});
+
 const updateHeldKeys = attachInput(canvas, camera, {
   togglePause,
   setSpeed,
+  setTool,
+  toggleGuide: () => guide.toggle(),
+  dismiss: () => {
+    // Escape closes the guide first, then lets go of the selection.
+    if (guide.isOpen) guide.close();
+    else select(null);
+  },
+  panned: () => setFollow(false),
   toggleLayer: () => setLayer(layer === Layer.Surface ? Layer.Underground : Layer.Surface),
-  fit: () => camera.fit(),
+  fit: () => {
+    setFollow(false);
+    camera.fit();
+  },
   toggleFoodTrail,
   toggleHomeTrail,
-  click: (cell) => {
-    // Feeding only makes sense on the surface, on ground ants can reach.
-    if (layer === Layer.Surface) sim.dropFood(cell.x, cell.y);
+  click: (point) => {
+    if (tool === 'food') {
+      // Feeding only makes sense on the surface, on ground ants can reach.
+      if (layer === Layer.Surface) sim.dropFood(Math.floor(point.x), Math.floor(point.y));
+      return;
+    }
+    select(pick(sim, layer, point.x, point.y, Math.max(0.9, PICK_RADIUS_PX / camera.zoom)));
   },
   hover: (cell) => {
     hover = cell;
@@ -70,10 +112,52 @@ function setSpeed(index: number): void {
   controls.setSpeed(index);
 }
 
-function setLayer(next: Layer): void {
+/** Switches the layer on view. When the user does it, the camera stops chasing the selection. */
+function setLayer(next: Layer, byUser = true): void {
+  if (byUser) setFollow(false);
   layer = next;
   controls.setLayer(layer);
   showHover();
+}
+
+function setTool(next: Tool): void {
+  tool = next;
+  controls.setTool(tool);
+  canvas.classList.toggle('tool-food', tool === 'food');
+}
+
+function setFollow(on: boolean): void {
+  follow = on;
+  inspector.setFollow(on);
+}
+
+/** Selects a creature (or nothing) and shows its card. Things that move are followed by the camera. */
+function select(next: Selection | null): void {
+  selection = next;
+  setFollow(next !== null && (next.kind === 'ant' || next.kind === 'spider'));
+  inspector.show(selection, movementOfSelection());
+}
+
+/** How the selected ant is choosing its way right now; null for anything that is not a living ant. */
+function movementOfSelection(): Movement | null {
+  if (!selection || selection.kind !== 'ant' || selection.ant.fate !== Fate.Alive) return null;
+  return describeMovement(selection.ant, sim);
+}
+
+/** Eases the camera towards the selection and shows the layer it is on. */
+function followSelection(alpha: number): void {
+  if (!selection || !stillThere(selection)) {
+    setFollow(false);
+    return;
+  }
+  if (selection.kind !== 'ant' && selection.kind !== 'spider') return;
+  const body = selection.kind === 'ant' ? selection.ant : selection.spider;
+  const on = selection.kind === 'ant' ? selection.ant.layer : Layer.Surface;
+  if (on !== layer) setLayer(on, false);
+  const x = body.prevX + (body.x - body.prevX) * alpha;
+  const y = body.prevY + (body.y - body.prevY) * alpha;
+  camera.x += (x - camera.x) * FOLLOW_EASING;
+  camera.y += (y - camera.y) * FOLLOW_EASING;
 }
 
 function toggleFoodTrail(): void {
@@ -125,6 +209,7 @@ function showColony(): void {
 
 function newWorld(seed: number): void {
   sim = new Simulation(seed);
+  select(null);
   stepper.reset();
   renderer.setWorld(sim.world);
   controls.setSeed(sim.seed);
@@ -187,6 +272,7 @@ let lastFrame = performance.now();
 let hudSince = lastFrame;
 let hudFrames = 0;
 let hudTicks = 0;
+let cardSince = lastFrame;
 
 function frame(now: number): void {
   const dt = Math.min(now - lastFrame, MAX_FRAME_MS);
@@ -200,6 +286,9 @@ function frame(now: number): void {
     hudTicks += steps;
   }
 
+  if (follow) followSelection(stepper.alpha);
+  const movement = movementOfSelection();
+
   renderer.draw(camera, {
     sim,
     layer,
@@ -207,7 +296,14 @@ function frame(now: number): void {
     alpha: stepper.alpha,
     showFoodTrail,
     showHomeTrail,
+    selection,
+    movement,
   });
+
+  if (selection && now - cardSince >= CARD_INTERVAL_MS) {
+    cardSince = now;
+    inspector.show(selection, movement);
+  }
 
   hudFrames++;
   const hudElapsed = now - hudSince;
@@ -229,6 +325,8 @@ controls.setPaused(paused);
 controls.setSpeed(speedIndex);
 controls.setLayer(layer);
 controls.setTrails(showFoodTrail, showHomeTrail);
+controls.setGuideOpen(false);
+setTool(tool);
 showColony();
 requestAnimationFrame(frame);
 
@@ -241,6 +339,11 @@ if (import.meta.env.DEV) {
       },
       camera,
       renderer,
+      guide,
+      select,
+      get selection() {
+        return selection;
+      },
       spawnSpider: (x?: number, y?: number) => spawnSpider(sim, x, y),
     },
   });

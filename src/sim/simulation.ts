@@ -1,5 +1,5 @@
 import { TICKS_PER_DAY, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
-import { AntState } from './ant';
+import { AntState, Fate } from './ant';
 import { updateAnt } from './behavior';
 import { Colony, Queen } from './colony';
 import { Environment } from './environment';
@@ -179,12 +179,12 @@ export class Simulation {
         if (!(dozing && ant.state === AntState.Resting)) ant.energy--;
         if (ant.energy <= 0) {
           colony.stats.starved++;
-          removeAnt(this, i);
+          removeAnt(this, i, Fate.Hunger);
           continue;
         }
         if (ant.age >= ant.lifespan) {
           colony.stats.diedOfAge++;
-          removeAnt(this, i);
+          removeAnt(this, i, Fate.OldAge);
           continue;
         }
       }
@@ -320,8 +320,9 @@ export class Simulation {
       const ant = spawnAnt(this, (cell % width) + 0.5, Math.floor(cell / width) + 0.5);
       ant.timer = 1 + i * 3 + rng.int(30);
       if (this.lifecycle) {
-        // A mix of ages and appetites, so the founders do not all die or eat at once.
-        ant.age = Math.floor(rng.range(YOUNG_AGE, ant.lifespan * 0.6));
+        // A mix of ages and appetites, so the founders do not all die or eat at once,
+        // and some are young enough to stay in and mind the nest.
+        ant.age = Math.floor(rng.range(0, ant.lifespan * 0.6));
         ant.energy = rng.range(HUNGRY_BELOW * 1.2, ANT_MAX_ENERGY);
       } else {
         ant.age = YOUNG_AGE;

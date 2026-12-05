@@ -2,8 +2,13 @@ import { SPEEDS } from '../config';
 import type { Layer } from '../sim/world';
 import { count, n } from './format';
 
+/** What a click on the map does: look at a creature, or drop food. */
+export type Tool = 'inspect' | 'food';
+
 export interface ControlHandlers {
   togglePause(): void;
+  setTool(tool: Tool): void;
+  toggleGuide(): void;
   setSpeed(index: number): void;
   setLayer(layer: Layer): void;
   toggleFoodTrail(): void;
@@ -57,6 +62,8 @@ export class Controls {
   private readonly pauseButton = el<HTMLButtonElement>('btn-pause');
   private readonly speedButtons: HTMLButtonElement[] = [];
   private readonly layerButtons: HTMLButtonElement[];
+  private readonly toolButtons: HTMLButtonElement[];
+  private readonly guideButton = el<HTMLButtonElement>('btn-guide');
   private readonly foodTrailButton = el<HTMLButtonElement>('btn-food-trail');
   private readonly homeTrailButton = el<HTMLButtonElement>('btn-home-trail');
   private readonly seedInput = el<HTMLInputElement>('seed');
@@ -100,6 +107,12 @@ export class Controls {
       button.addEventListener('click', () => handlers.setLayer(Number(button.dataset.layer) as Layer));
     }
 
+    this.toolButtons = Array.from(el('tool').querySelectorAll('button'));
+    for (const button of this.toolButtons) {
+      button.addEventListener('click', () => handlers.setTool(button.dataset.tool as Tool));
+    }
+    this.guideButton.addEventListener('click', () => handlers.toggleGuide());
+
     this.foodTrailButton.addEventListener('click', () => handlers.toggleFoodTrail());
     this.homeTrailButton.addEventListener('click', () => handlers.toggleHomeTrail());
 
@@ -122,7 +135,10 @@ export class Controls {
   }
 
   setPaused(paused: boolean): void {
-    this.pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
+    // The icon is swapped in the stylesheet; here only the words that go with it.
+    const label = paused ? 'Продолжить' : 'Пауза';
+    this.pauseButton.title = `${label} (Пробел)`;
+    this.pauseButton.setAttribute('aria-label', label);
     this.pauseButton.setAttribute('aria-pressed', String(paused));
   }
 
@@ -134,6 +150,14 @@ export class Controls {
     for (const button of this.layerButtons) {
       button.setAttribute('aria-pressed', String(Number(button.dataset.layer) === layer));
     }
+  }
+
+  setTool(tool: Tool): void {
+    for (const button of this.toolButtons) button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+  }
+
+  setGuideOpen(open: boolean): void {
+    this.guideButton.setAttribute('aria-pressed', String(open));
   }
 
   setTrails(food: boolean, home: boolean): void {

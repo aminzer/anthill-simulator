@@ -1,4 +1,4 @@
-import { Ant, AntState } from './ant';
+import { Ant, AntState, Fate } from './ant';
 import { Brood, BroodStage, type Queen } from './colony';
 import {
   ANT_MAX_ENERGY,
@@ -118,9 +118,10 @@ export function spawnAnt(sim: Simulation, x: number, y: number): Ant {
 }
 
 /** Removes the ant at the given position in the colony's list, freeing whatever it had reserved. */
-export function removeAnt(sim: Simulation, index: number): void {
+export function removeAnt(sim: Simulation, index: number, fate: Exclude<Fate, typeof Fate.Alive>): void {
   const ants = sim.colony.ants;
   const ant = ants[index];
+  ant.fate = fate;
   sim.nest.release(ant.digCell);
   if (ant.mouth) ant.mouth.reserved = false;
   ants[index] = ants[ants.length - 1];

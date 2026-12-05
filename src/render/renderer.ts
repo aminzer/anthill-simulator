@@ -1,5 +1,6 @@
-import { AntState, Cargo, type Ant } from '../sim/ant';
+import { AntState, Cargo, Fate, type Ant } from '../sim/ant';
 import { BroodStage, type Queen } from '../sim/colony';
+import type { Movement, Selection } from '../sim/inspect';
 import { LARVA_TICKS, SPIDER_HEALTH } from '../sim/params';
 import type { Simulation } from '../sim/simulation';
 import { CELL_INFO, Layer, type Cell, type Point, type World } from '../sim/world';
@@ -20,6 +21,7 @@ import {
   QUEEN_RING,
   RAIN_COLOR,
   RAIN_TINT,
+  SELECTION_COLOR,
   SOIL_COLOR,
   SPIDER_COLOR,
   SPIDER_MARK,
@@ -35,6 +37,10 @@ export interface Scene {
   alpha: number;
   showFoodTrail: boolean;
   showHomeTrail: boolean;
+  /** The creature the user is looking at, ringed on the map. */
+  selection: Selection | null;
+  /** How the selected ant is choosing its way, drawn as its sensors or its route. */
+  movement: Movement | null;
 }
 
 const LAYERS = [Layer.Surface, Layer.Underground] as const;
@@ -137,6 +143,7 @@ export class Renderer {
       this.drawSpiders(camera, scene, px);
       this.drawSky(scene, world);
     }
+    this.drawSelection(scene, world, px);
     this.drawEntranceMarkers(camera, world, layer, px);
 
     if (hover && camera.zoom >= 5 && world.inBounds(hover.x, hover.y)) {
@@ -146,6 +153,126 @@ export class Renderer {
     }
 
     if (layer === Layer.Surface && scene.sim.env.rain > 0) this.drawRain(scene);
+  }
+
+  /** Rings the selected creature and, for an ant, shows how it is finding its way. */
+  private drawSelection(scene: Scene, world: World, px: number): void {
+    const { ctx } = this;
+    const { selection, movement, layer, alpha } = scene;
+    if (!selection) return;
+
+    let x: number;
+    let y: number;
+    let radius: number;
+    let on: Layer = Layer.Underground;
+    switch (selection.kind) {
+      case 'ant': {
+        const ant = selection.ant;
+        if (ant.fate !== Fate.Alive) return;
+        on = ant.layer;
+        x = ant.prevX + (ant.x - ant.prevX) * alpha;
+        y = ant.prevY + (ant.y - ant.prevY) * alpha;
+        radius = 1.25;
+        break;
+      }
+      case 'queen':
+        x = selection.queen.x;
+        y = selection.queen.y;
+        radius = 2.3;
+        break;
+      case 'brood':
+        if (!selection.brood.alive) return;
+        x = selection.brood.x;
+        y = selection.brood.y;
+        radius = 0.8;
+        break;
+      case 'spider': {
+        const spider = selection.spider;
+        if (!spider.alive) return;
+        on = Layer.Surface;
+        x = spider.prevX + (spider.x - spider.prevX) * alpha;
+        y = spider.prevY + (spider.y - spider.prevY) * alpha;
+        radius = 3.2;
+        break;
+      }
+    }
+    if (on !== layer) return;
+
+    if (movement) this.drawMovement(movement, x, y, world.width, px);
+
+    radius = Math.max(radius, 9 * px);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 4 * px;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.stroke();
+    ctx.lineWidth = 2 * px;
+    ctx.strokeStyle = SELECTION_COLOR;
+    ctx.stroke();
+  }
+
+  /** The three scent sensors of a foraging ant, or the route or target of one that knows where it is going. */
+  private drawMovement(movement: Movement, x: number, y: number, worldWidth: number, px: number): void {
+    const { ctx } = this;
+    if (movement.kind === 'idle') return;
+
+    if (movement.kind === 'sensors') {
+      const scent = movement.scent === 'food' ? FOOD_TRAIL_COLOR : HOME_TRAIL_COLOR;
+      movement.readings.forEach((reading, index) => {
+        const chosen = index === movement.chosen;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(reading.x, reading.y);
+        ctx.lineWidth = (chosen ? 2.2 : 1) * px;
+        ctx.strokeStyle = chosen ? SELECTION_COLOR : 'rgba(255, 255, 255, 0.5)';
+        ctx.stroke();
+
+        // The stronger the scent a sensor reads, the bigger its dot.
+        const size = Math.max(0.42 + 0.55 * Math.min(1, reading.scent), 5 * px);
+        ctx.beginPath();
+        ctx.arc(reading.x, reading.y, reading.food ? Math.max(size, 0.8) : size, 0, Math.PI * 2);
+        if (reading.blocked) ctx.fillStyle = 'rgba(40, 40, 44, 0.85)';
+        else if (reading.food) ctx.fillStyle = `rgb(${FOOD_COLOR[0]}, ${FOOD_COLOR[1]}, ${FOOD_COLOR[2]})`;
+        else if (reading.scent > 0) ctx.fillStyle = `rgba(${scent[0]}, ${scent[1]}, ${scent[2]}, 0.9)`;
+        else ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fill();
+        ctx.lineWidth = (chosen ? 2.2 : 1.2) * px;
+        ctx.strokeStyle = SELECTION_COLOR;
+        ctx.stroke();
+      });
+      return;
+    }
+
+    // A route or a straight line to a target: a dashed line ending in a dot.
+    let endX = x;
+    let endY = y;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    if (movement.kind === 'route') {
+      for (const cell of movement.cells) {
+        endX = (cell % worldWidth) + 0.5;
+        endY = Math.floor(cell / worldWidth) + 0.5;
+        ctx.lineTo(endX, endY);
+      }
+    } else {
+      endX = movement.x;
+      endY = movement.y;
+      ctx.lineTo(endX, endY);
+    }
+    ctx.setLineDash([5 * px, 4 * px]);
+    ctx.lineWidth = 3.5 * px;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+    ctx.stroke();
+    ctx.lineWidth = 1.8 * px;
+    ctx.strokeStyle = SELECTION_COLOR;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.beginPath();
+    ctx.arc(endX, endY, Math.max(0.3, 4 * px), 0, Math.PI * 2);
+    ctx.fillStyle = SELECTION_COLOR;
+    ctx.fill();
   }
 
   /** Darkens the surface at night and greys it in the rain. */

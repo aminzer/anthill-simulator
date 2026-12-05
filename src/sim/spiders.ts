@@ -1,3 +1,4 @@
+import { Fate } from './ant';
 import { downhill, UNREACHABLE } from './flowfield';
 import { placePile } from './food';
 import { removeAnt } from './lifecycle';
@@ -149,7 +150,7 @@ function hunt(spider: Spider, sim: Simulation): void {
     if (nearestSquared <= SPIDER_REACH * SPIDER_REACH) {
       // In reach: it stands its ground and bites when it can.
       if (spider.cooldown === 0) {
-        removeAnt(sim, nearest);
+        removeAnt(sim, nearest, Fate.Spider);
         sim.colony.stats.killed++;
         spider.eaten++;
         spider.cooldown = SPIDER_BITE_EVERY;
