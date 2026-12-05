@@ -29,7 +29,7 @@ const CARD_INTERVAL_MS = 150;
 const PICK_RADIUS_PX = 14;
 /** Share of the remaining distance the camera covers each frame while following. */
 const FOLLOW_EASING = 0.16;
-/** No more spiders than this at once, however often the user calls for one. */
+/** No more spiders than this at once, however many the user tries to let loose. */
 const MAX_SPIDERS = 3;
 /** The address-bar parameter that carries the world's seed, so a link reopens the same world. */
 const SEED_PARAM = 'generation-key';
@@ -57,8 +57,7 @@ const controls = new Controls({
   setTool,
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
-  makeRain,
-  callSpider,
+  toggleRain,
   saveToBrowser,
   loadFromBrowser,
   saveToFile,
@@ -90,12 +89,13 @@ const inspector = new Inspector(document.getElementById('inspector') as HTMLElem
 const updateHeldKeys = attachInput(canvas, camera, {
   togglePause,
   setSpeed,
+  changeSpeed: (by) => setSpeed(Math.max(0, Math.min(SPEEDS.length - 1, speedIndex + by))),
   setTool,
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
   dismiss: () => {
     // Escape closes one thing at a time: a menu, the guide, then the selection.
-    if (controls.closeSaveMenu()) return;
+    if (controls.closeMenus()) return;
     if (guide.isOpen) guide.close();
     else select(null);
   },
@@ -112,14 +112,15 @@ const updateHeldKeys = attachInput(canvas, camera, {
       select(pick(sim, layer, point.x, point.y, Math.max(0.9, PICK_RADIUS_PX / camera.zoom)));
       return;
     }
-    // Everything else changes the ground, and only the surface is the user's to change.
+    // Everything else changes the surface, which is the only part of the world the user can change.
     if (layer !== Layer.Surface) {
       controls.toast('Этот инструмент работает только на поверхности');
       return;
     }
     const x = Math.floor(point.x);
     const y = Math.floor(point.y);
-    if (tool === 'food') sim.dropFood(x, y);
+    if (tool === 'spider') placeSpider(point);
+    else if (tool === 'food') sim.dropFood(x, y);
     else if (tool === 'rock') {
       if (sim.placeRocks(x, y) === 0) controls.toast('Здесь камень положить нельзя');
     } else if (sim.clearRocks(x, y) === 0) controls.toast('Здесь нет камня');
@@ -151,17 +152,28 @@ function setLayer(next: Layer, byUser = true): void {
 function setTool(next: Tool): void {
   tool = next;
   controls.setTool(tool);
-  for (const name of ['food', 'rock', 'clear'] as const) canvas.classList.toggle(`tool-${name}`, tool === name);
+  for (const name of ['food', 'rock', 'clear', 'spider'] as const) {
+    canvas.classList.toggle(`tool-${name}`, tool === name);
+  }
 }
 
-function makeRain(): void {
-  controls.toast(sim.startRain() ? 'Начинается дождь' : 'Дождь уже идёт');
+/** Starts a shower, or ends the one that is falling. The button follows the weather, not the click. */
+function toggleRain(): void {
+  if (sim.env.raining) sim.stopRain();
+  else sim.startRain();
+  controls.setRaining(sim.env.raining);
 }
 
-function callSpider(): void {
+/** Lets a spider loose where the user clicked. */
+function placeSpider(point: Point): void {
+  const { world } = sim;
+  const x = Math.floor(point.x);
+  const y = Math.floor(point.y);
+  // One let loose after dark or in the rain would turn round and leave at once.
   if (sim.env.shelter) controls.toast('Ночью и в дождь пауки не охотятся');
   else if (sim.spiders.length >= MAX_SPIDERS) controls.toast('Пауков уже достаточно');
-  else controls.toast(spawnSpider(sim) ? 'К муравейнику идёт паук' : 'Пауку негде появиться');
+  else if (!world.inBounds(x, y) || !world.isWalkable(Layer.Surface, x, y)) controls.toast('Здесь пауку не пройти');
+  else spawnSpider(sim, point.x, point.y);
 }
 
 /** "день 3, 14:20" for a moment of the run. */
@@ -374,6 +386,9 @@ function frame(now: number): void {
     for (let i = 0; i < steps; i++) sim.step();
     hudTicks += steps;
   }
+
+  // The weather turns by itself as well as at the user's word.
+  controls.setRaining(sim.env.raining);
 
   if (follow) followSelection(stepper.alpha);
   const movement = movementOfSelection();

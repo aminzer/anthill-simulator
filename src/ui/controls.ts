@@ -2,8 +2,8 @@ import { SPEEDS } from '../config';
 import type { Layer } from '../sim/world';
 import { count, n } from './format';
 
-/** What a click on the map does: look at a creature, drop food, put down a boulder or take one away. */
-export type Tool = 'inspect' | 'food' | 'rock' | 'clear';
+/** What a click on the map does: look at a creature, drop food, put down a boulder, take one away or let a spider loose. */
+export type Tool = 'inspect' | 'food' | 'rock' | 'clear' | 'spider';
 
 /** How long a message stays on screen. */
 const TOAST_MS = 3200;
@@ -13,8 +13,7 @@ export interface ControlHandlers {
   setTool(tool: Tool): void;
   toggleGuide(): void;
   toggleCharts(): void;
-  makeRain(): void;
-  callSpider(): void;
+  toggleRain(): void;
   saveToBrowser(): void;
   loadFromBrowser(): void;
   saveToFile(): void;
@@ -67,16 +66,45 @@ export interface SkySnapshot {
 /** Below this share of her reserves the queen is close to death. */
 const QUEEN_STARVING_BELOW = 0.2;
 
+/** A button with a small menu that drops down under it. It closes on a click anywhere else. */
+class Dropdown {
+  private readonly button: HTMLButtonElement;
+  private readonly menu: HTMLElement;
+
+  constructor(button: HTMLButtonElement, menu: HTMLElement) {
+    this.button = button;
+    this.menu = menu;
+    button.addEventListener('click', () => this.set(!this.isOpen));
+    document.addEventListener('pointerdown', (event) => {
+      const target = event.target;
+      if (!this.isOpen || !(target instanceof Node)) return;
+      if (!menu.contains(target) && !button.contains(target)) this.set(false);
+    });
+  }
+
+  get isOpen(): boolean {
+    return !this.menu.hasAttribute('hidden');
+  }
+
+  set(open: boolean): void {
+    this.menu.hidden = !open;
+    this.button.setAttribute('aria-expanded', String(open));
+  }
+}
+
 /** The toolbar, HUD and colony panel. They only reflect state they are given and report what the user asked for. */
 export class Controls {
   private readonly pauseButton = el<HTMLButtonElement>('btn-pause');
-  private readonly speedButtons: HTMLButtonElement[] = [];
+  private readonly speedButton = el<HTMLButtonElement>('btn-speed');
+  private readonly speedMenu = new Dropdown(this.speedButton, el('speed-menu'));
+  private readonly speedItems: HTMLButtonElement[] = [];
   private readonly layerButtons: HTMLButtonElement[];
   private readonly toolButtons: HTMLButtonElement[];
   private readonly guideButton = el<HTMLButtonElement>('btn-guide');
   private readonly chartsButton = el<HTMLButtonElement>('btn-charts');
-  private readonly saveMenuButton = el<HTMLButtonElement>('btn-save-menu');
-  private readonly saveMenu = el('save-menu');
+  private readonly rainButton = el<HTMLButtonElement>('btn-rain');
+  private raining = false;
+  private readonly saveMenu = new Dropdown(el<HTMLButtonElement>('btn-save-menu'), el('save-menu'));
   private readonly loadBrowserButton = el<HTMLButtonElement>('btn-load-browser');
   private readonly saveSlot = el('save-slot');
   private readonly toastBox = el('toast');
@@ -108,15 +136,20 @@ export class Controls {
   constructor(handlers: ControlHandlers) {
     this.pauseButton.addEventListener('click', () => handlers.togglePause());
 
-    const speedGroup = el('speed');
+    const speedList = el('speed-menu');
     SPEEDS.forEach((speed, index) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = `${speed}×`;
-      button.title = `Скорость ${speed}× (клавиша ${index + 1})`;
-      button.addEventListener('click', () => handlers.setSpeed(index));
-      speedGroup.append(button);
-      this.speedButtons.push(button);
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      const key = document.createElement('small');
+      key.textContent = `клавиша ${index + 1}`;
+      item.append(`${speed}×`, key);
+      item.addEventListener('click', () => {
+        this.speedMenu.set(false);
+        handlers.setSpeed(index);
+      });
+      speedList.append(item);
+      this.speedItems.push(item);
     });
 
     this.layerButtons = Array.from(el('layer').querySelectorAll('button'));
@@ -130,19 +163,11 @@ export class Controls {
     }
     this.guideButton.addEventListener('click', () => handlers.toggleGuide());
     this.chartsButton.addEventListener('click', () => handlers.toggleCharts());
-    el('btn-rain').addEventListener('click', () => handlers.makeRain());
-    el('btn-spider').addEventListener('click', () => handlers.callSpider());
+    this.rainButton.addEventListener('click', () => handlers.toggleRain());
 
-    // The save menu opens under its button and closes on a choice, a click elsewhere or Escape.
-    this.saveMenuButton.addEventListener('click', () => this.setSaveMenuOpen(this.saveMenu.hasAttribute('hidden')));
-    document.addEventListener('pointerdown', (event) => {
-      const target = event.target;
-      if (this.saveMenu.hidden || !(target instanceof Node)) return;
-      if (!this.saveMenu.contains(target) && !this.saveMenuButton.contains(target)) this.setSaveMenuOpen(false);
-    });
     const choose = (id: string, action: () => void): void => {
       el(id).addEventListener('click', () => {
-        this.setSaveMenuOpen(false);
+        this.saveMenu.set(false);
         action();
       });
     };
@@ -167,8 +192,8 @@ export class Controls {
 
     // A mouse click should not leave focus on a button, or Space would press it again instead of pausing.
     document.querySelector('.bar')?.addEventListener('click', (event) => {
-      const target = event.target;
-      if (event instanceof MouseEvent && event.detail > 0 && target instanceof HTMLButtonElement) target.blur();
+      const button = event.target instanceof Element ? event.target.closest('button') : null;
+      if (event instanceof MouseEvent && event.detail > 0 && button) button.blur();
     });
 
     this.seedInput.addEventListener('keydown', (event) => {
@@ -188,7 +213,15 @@ export class Controls {
   }
 
   setSpeed(index: number): void {
-    this.speedButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    setText(this.speedButton, `${SPEEDS[index]}×`);
+    this.speedItems.forEach((item, i) => item.setAttribute('aria-checked', String(i === index)));
+  }
+
+  /** Lights the rain button for as long as it rains, whoever started the shower. */
+  setRaining(raining: boolean): void {
+    if (raining === this.raining) return;
+    this.raining = raining;
+    this.rainButton.setAttribute('aria-pressed', String(raining));
   }
 
   setLayer(layer: Layer): void {
@@ -209,16 +242,12 @@ export class Controls {
     this.chartsButton.setAttribute('aria-pressed', String(open));
   }
 
-  /** Closes the save menu if it is open. Returns whether it was. */
-  closeSaveMenu(): boolean {
-    if (this.saveMenu.hidden) return false;
-    this.setSaveMenuOpen(false);
-    return true;
-  }
-
-  private setSaveMenuOpen(open: boolean): void {
-    this.saveMenu.hidden = !open;
-    this.saveMenuButton.setAttribute('aria-expanded', String(open));
+  /** Closes whichever menu is open. Returns whether one was. */
+  closeMenus(): boolean {
+    const open = this.speedMenu.isOpen || this.saveMenu.isOpen;
+    this.speedMenu.set(false);
+    this.saveMenu.set(false);
+    return open;
   }
 
   /** Says what the browser is keeping, e.g. "день 3, 14:20"; null when it keeps nothing. */

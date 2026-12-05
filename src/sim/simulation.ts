@@ -205,10 +205,7 @@ export class Simulation {
     this.refreshFields();
 
     const env = this.env;
-    if (this.environment && env.update(this.tick, this.timeOfDay, this.rng) && this.foodSpawns) {
-      // The rain brings out things to eat.
-      for (let i = 0; i < PILES_AFTER_RAIN; i++) this.spawnPile();
-    }
+    if (this.environment && env.update(this.tick, this.timeOfDay, this.rng)) this.afterRain();
 
     const colony = this.colony;
     colony.countStates();
@@ -333,6 +330,24 @@ export class Simulation {
     if (!this.environment || this.env.raining) return false;
     this.env.startRain(this.tick, Math.round((RAIN_MIN_TICKS + RAIN_MAX_TICKS) / 2));
     return true;
+  }
+
+  /**
+   * Ends the shower right now. Returns false if it is not raining. A shower cut short
+   * before it was coming down in earnest leaves nothing behind for the ants to find.
+   */
+  stopRain(): boolean {
+    if (!this.environment || !this.env.raining) return false;
+    const soaked = this.env.rain >= 1;
+    this.env.stopRain(this.tick, this.rng);
+    if (soaked) this.afterRain();
+    return true;
+  }
+
+  /** The rain brings out things to eat. */
+  private afterRain(): void {
+    if (!this.foodSpawns) return;
+    for (let i = 0; i < PILES_AFTER_RAIN; i++) this.spawnPile();
   }
 
   /** Open cells underground: tunnels and chambers. */

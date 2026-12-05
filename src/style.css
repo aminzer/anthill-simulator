@@ -171,12 +171,31 @@ input:focus-visible {
 }
 
 #btn-pause[aria-pressed='true'],
+#btn-rain[aria-pressed='true'],
 #btn-charts[aria-pressed='true'],
+#btn-speed[aria-expanded='true'],
 #btn-save-menu[aria-expanded='true'],
 #btn-guide[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-text);
   font-weight: 600;
+}
+
+/* The speed button shows the speed in force and opens the list of speeds. */
+#btn-speed {
+  align-self: stretch;
+  font-variant-numeric: tabular-nums;
+}
+
+#btn-speed::after {
+  content: '';
+  display: inline-block;
+  margin-left: 7px;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  border-bottom-width: 0;
+  vertical-align: middle;
+  opacity: 0.7;
 }
 
 .label {
@@ -487,7 +506,8 @@ input:focus-visible {
 }
 
 #view.tool-rock,
-#view.tool-clear {
+#view.tool-clear,
+#view.tool-spider {
   cursor: crosshair;
 }
 
@@ -537,6 +557,23 @@ input:focus-visible {
 
 .popover small:empty {
   display: none;
+}
+
+.popover.speeds {
+  min-width: 0;
+}
+
+.popover.speeds button {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.popover [aria-checked='true'] {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .popover hr {

@@ -23,7 +23,16 @@
                 <path d="M4.2 2.6v10.8a0.7 0.7 0 0 0 1.06 0.6l8.6-5.4a0.7 0.7 0 0 0 0-1.2l-8.6-5.4a0.7 0.7 0 0 0-1.06 0.6z" />
               </svg>
             </button>
-            <div class="seg" id="speed" role="group" aria-label="Скорость"></div>
+            <div class="menu">
+              <button
+                id="btn-speed"
+                type="button"
+                aria-haspopup="true"
+                aria-expanded="false"
+                title="Скорость (клавиши 1–5; Shift + &gt; — быстрее, Shift + &lt; — медленнее)"
+              ></button>
+              <div class="popover speeds" id="speed-menu" role="menu" aria-label="Скорость" hidden></div>
+            </div>
           </div>
 
           <div class="seg" id="layer" role="group" aria-label="Слой" title="Переключить слой (Tab или L)">
@@ -54,13 +63,20 @@
                 Камень
               </button>
               <button type="button" data-tool="clear" title="Щелчок по камню убирает его (X)">Убрать камень</button>
+              <button type="button" data-tool="spider" title="Щелчок по земле выпускает туда паука (P)">Паук</button>
             </div>
           </div>
 
           <div class="group">
-            <span class="label">Событие</span>
-            <button id="btn-rain" type="button" title="Вызвать дождь прямо сейчас">Дождь</button>
-            <button id="btn-spider" type="button" title="Позвать паука">Паук</button>
+            <span class="label">Погода</span>
+            <button
+              id="btn-rain"
+              type="button"
+              aria-pressed="false"
+              title="Включить или выключить дождь. Кнопка подсвечена, пока дождь идёт"
+            >
+              Дождь
+            </button>
           </div>
 
           <div class="group">

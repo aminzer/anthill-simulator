@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../config';
 import { HISTORY_EVERY, HISTORY_MAX, History } from './history';
 import { packFloats, packRuns, unpackFloats, unpackRuns } from './pack';
+import { DRY_SPELL_MIN, RAIN_RAMP_TICKS } from './params';
 import { loadSimulation, SAVE_FORMAT, SAVE_VERSION, SaveError, saveSimulation } from './save';
 import { Simulation } from './simulation';
 import { spawnSpider } from './spiders';
@@ -245,5 +246,35 @@ describe("the user's tools", () => {
 
     const dry = new Simulation(4, { environment: false });
     expect(dry.startRain()).toBe(false);
+  });
+
+  it('stops a shower on request, and a dry spell follows', () => {
+    const sim = new Simulation(4);
+    expect(sim.stopRain()).toBe(false);
+
+    sim.startRain();
+    run(sim, RAIN_RAMP_TICKS + 1);
+    expect(sim.env.rain).toBe(1);
+    const foodBefore = sim.food.total;
+    expect(sim.stopRain()).toBe(true);
+    expect(sim.env.raining).toBe(false);
+    expect(sim.env.changeAt).toBeGreaterThanOrEqual(sim.tick + DRY_SPELL_MIN);
+    // A proper shower brings out food, just as one that ends by itself does.
+    expect(sim.food.total).toBeGreaterThan(foodBefore);
+
+    run(sim, RAIN_RAMP_TICKS + 1);
+    expect(sim.env.rain).toBe(0);
+    expect(sim.env.raining).toBe(false);
+  });
+
+  it('brings out no food when a shower is stopped as soon as it starts', () => {
+    const sim = new Simulation(4);
+    const foodBefore = sim.food.total;
+    for (let i = 0; i < 5; i++) {
+      expect(sim.startRain()).toBe(true);
+      expect(sim.stopRain()).toBe(true);
+    }
+    expect(sim.food.total).toBe(foodBefore);
+    expect(sim.env.raining).toBe(false);
   });
 });

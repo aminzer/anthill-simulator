@@ -59,9 +59,8 @@ export class Environment {
     let ended = false;
     if (tick >= this.changeAt) {
       if (this.raining) {
-        this.raining = false;
+        this.stopRain(tick, rng);
         ended = true;
-        this.changeAt = tick + Math.round(rng.range(DRY_SPELL_MIN, DRY_SPELL_MAX));
       } else {
         this.startRain(tick, Math.round(rng.range(RAIN_MIN_TICKS, RAIN_MAX_TICKS)));
       }
@@ -77,5 +76,11 @@ export class Environment {
     if (!this.raining) this.showers++;
     this.raining = true;
     this.changeAt = tick + duration;
+  }
+
+  /** Ends the shower now. The next one comes after a dry spell of the usual length. */
+  stopRain(tick: number, rng: Rng): void {
+    this.raining = false;
+    this.changeAt = tick + Math.round(rng.range(DRY_SPELL_MIN, DRY_SPELL_MAX));
   }
 }

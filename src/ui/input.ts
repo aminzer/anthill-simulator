@@ -6,6 +6,8 @@ import type { Tool } from './controls';
 export interface InputHandlers {
   togglePause(): void;
   setSpeed(index: number): void;
+  /** One step up (+1) or down (-1) the list of speeds. */
+  changeSpeed(by: number): void;
   toggleLayer(): void;
   fit(): void;
   toggleFoodTrail(): void;
@@ -155,6 +157,9 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
       case 'KeyX':
         handlers.setTool('clear');
         break;
+      case 'KeyP':
+        handlers.setTool('spider');
+        break;
       case 'KeyG':
         handlers.toggleGuide();
         break;
@@ -163,6 +168,13 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
         break;
       case 'Escape':
         handlers.dismiss();
+        break;
+      // The keys that carry < and >, as in a video player. Read by position, so any keyboard layout will do.
+      case 'Period':
+        handlers.changeSpeed(1);
+        break;
+      case 'Comma':
+        handlers.changeSpeed(-1);
         break;
       case 'Equal':
       case 'NumpadAdd':
