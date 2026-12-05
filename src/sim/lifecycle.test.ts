@@ -29,7 +29,7 @@ describe('the queen and her brood', () => {
   });
 
   it('has no queen and no brood when the life cycle is off', () => {
-    const sim = new Simulation(4, { lifecycle: false });
+    const sim = new Simulation(4, { lifecycle: false, environment: false, predators: false });
     run(sim, 2000);
     expect(sim.colony.queen).toBeNull();
     expect(sim.colony.brood).toHaveLength(0);
@@ -128,7 +128,8 @@ describe('a colony with food', () => {
     // Hardly anyone goes hungry while there is food around.
     expect(colony.stats.starved).toBeLessThan(founders * 0.1);
     // Every worker is accounted for.
-    expect(colony.ants.length).toBe(founders + colony.stats.born - colony.stats.starved - colony.stats.diedOfAge);
+    const { born, starved, diedOfAge, killed } = colony.stats;
+    expect(colony.ants.length).toBe(founders + born - starved - diedOfAge - killed);
     expect(sim.extinct).toBe(false);
   });
 });
@@ -139,13 +140,13 @@ describe('a colony without food', () => {
     const founders = sim.colony.ants.length;
     expect(sim.extinct).toBe(false);
 
-    runUntil(sim, 12_000, () => sim.extinct);
+    runUntil(sim, 16_000, () => sim.extinct);
 
     const { stats, queen } = sim.colony;
     expect(queen!.alive).toBe(false);
     expect(sim.colony.ants).toHaveLength(0);
     expect(stats.eggsLaid).toBe(0);
-    expect(stats.starved + stats.diedOfAge).toBe(founders);
+    expect(stats.starved + stats.diedOfAge + stats.killed).toBe(founders);
     expect(stats.starved).toBeGreaterThan(founders * 0.8);
     expect(sim.population).toBe(0);
 

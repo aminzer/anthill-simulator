@@ -1,10 +1,12 @@
 import { AntState, Cargo, type Ant } from './ant';
 import { downhill, UNREACHABLE } from './flowfield';
 import {
+  ALARM_RADIUS,
   ANT_MAX_ENERGY,
   ANT_SPEED,
   DIG_TICKS,
   ENERGY_PER_FOOD,
+  FIGHT_REACH,
   FOOD_TRAIL_FADE,
   GIVE_UP_AFTER,
   HOME_TRAIL_FADE,
@@ -77,6 +79,9 @@ export function updateAnt(ant: Ant, sim: Simulation): void {
     case AntState.Feeding:
       feed(ant, sim);
       break;
+    case AntState.Fighting:
+      fight(ant, sim);
+      break;
   }
 }
 
@@ -132,10 +137,28 @@ function rest(ant: Ant, sim: Simulation): void {
     // Nothing to do indoors. The young wait for work; older ants go out to forage,
     // and so does anyone hungry enough once the stores are bare.
     if (ant.age < YOUNG_AGE && ant.energy >= HUNGRY_BELOW) ant.timer = 60 + sim.rng.int(180);
-    else ant.state = AntState.Leaving;
+    else goOut(ant, sim);
     return;
   }
   if (sim.rng.chance(0.3)) shuffle(ant, sim, ANT_SPEED * 0.5, true);
+}
+
+/**
+ * True if the ant should keep off the surface: it is dark or raining, and the ant
+ * can do without going out. A hungry ant with nothing in the stores has no choice.
+ */
+function staysIn(ant: Ant, sim: Simulation): boolean {
+  return sim.env.shelter && (ant.energy >= HUNGRY_BELOW || sim.stores.total > 0);
+}
+
+/** Sets off to forage, or settles down to wait if this is no time to be outside. */
+function goOut(ant: Ant, sim: Simulation): void {
+  if (staysIn(ant, sim)) {
+    ant.state = AntState.Resting;
+    ant.timer = 120 + sim.rng.int(240);
+  } else {
+    ant.state = AntState.Leaving;
+  }
 }
 
 function store(ant: Ant, sim: Simulation): void {
@@ -156,6 +179,12 @@ function unload(ant: Ant, sim: Simulation): void {
 
 /** Comes out of the entrance the ant is standing on and starts a foraging trip. */
 function emerge(ant: Ant, sim: Simulation): void {
+  if (staysIn(ant, sim)) {
+    // Night fell or rain began while it was on its way up: back to a chamber.
+    ant.chamber = sim.nest.randomChamber(sim.rng);
+    ant.state = AntState.Storing;
+    return;
+  }
   ant.place(Math.floor(ant.x) + 0.5, Math.floor(ant.y) + 0.5, Layer.Surface);
   ant.heading = sim.rng.range(0, Math.PI * 2);
   ant.state = AntState.Searching;
@@ -253,7 +282,7 @@ function goDig(ant: Ant, sim: Simulation): void {
   const cy = Math.floor(ant.y);
   if (field[sim.world.index(cx, cy)] === UNREACHABLE) {
     // The work has been taken or finished; go foraging instead.
-    ant.state = AntState.Leaving;
+    goOut(ant, sim);
     return;
   }
   if (!follow(ant, sim, field)) return;
@@ -326,6 +355,8 @@ function dump(ant: Ant, sim: Simulation): void {
 // --- Foraging --------------------------------------------------------------
 
 function search(ant: Ant, sim: Simulation): void {
+  if (sim.spiders.length > 0 && noticeSpider(ant, sim)) return;
+
   const cx = Math.floor(ant.x);
   const cy = Math.floor(ant.y);
   ant.trailAge++;
@@ -345,12 +376,14 @@ function search(ant: Ant, sim: Simulation): void {
     return;
   }
 
-  // Give up after a long fruitless search, or sooner if starving while there is food at home.
+  // Give up after a long fruitless search, or sooner if starving while there is food at home,
+  // or when night or rain sends everyone in.
   const starving = ant.energy < STARVING_BELOW && sim.stores.total > 0;
-  if (ant.trailAge > GIVE_UP_AFTER || starving) {
+  const shelter = staysIn(ant, sim);
+  if (ant.trailAge > GIVE_UP_AFTER || starving || shelter) {
     ant.state = AntState.Returning;
-    // A starving ant takes the direct way home rather than following trails.
-    ant.timer = starving ? LOST_AFTER + 1 : 0;
+    // A starving ant, or one running for cover, takes the direct way home rather than following trails.
+    ant.timer = starving || shelter ? LOST_AFTER + 1 : 0;
     return;
   }
 
@@ -360,6 +393,8 @@ function search(ant: Ant, sim: Simulation): void {
 }
 
 function goHome(ant: Ant, sim: Simulation): void {
+  if (ant.cargo === Cargo.None && sim.spiders.length > 0 && noticeSpider(ant, sim)) return;
+
   const cx = Math.floor(ant.x);
   const cy = Math.floor(ant.y);
   ant.timer++;
@@ -386,6 +421,42 @@ function goHome(ant: Ant, sim: Simulation): void {
     advance(ant, sim);
   }
 }
+
+// --- Defence ---------------------------------------------------------------
+
+/** Sends the ant at a spider hunting close by. Returns true if there is one. */
+function noticeSpider(ant: Ant, sim: Simulation): boolean {
+  for (const spider of sim.spiders) {
+    if (!spider.hunting) continue;
+    if (Math.hypot(spider.x - ant.x, spider.y - ant.y) > ALARM_RADIUS) continue;
+    ant.foe = spider;
+    ant.state = AntState.Fighting;
+    return true;
+  }
+  return false;
+}
+
+/** Runs at the spider and, once on it, wears it down. Goes back to foraging when the spider is gone. */
+function fight(ant: Ant, sim: Simulation): void {
+  const foe = ant.foe;
+  const dx = foe ? foe.x - ant.x : 0;
+  const dy = foe ? foe.y - ant.y : 0;
+  const distance = Math.hypot(dx, dy);
+  if (!foe || !foe.hunting || distance > ALARM_RADIUS * 2) {
+    ant.foe = null;
+    ant.state = AntState.Searching;
+    return;
+  }
+
+  ant.heading = Math.atan2(dy, dx);
+  if (distance <= FIGHT_REACH) {
+    foe.health--;
+    return;
+  }
+  advance(ant, sim);
+}
+
+// --- Steering --------------------------------------------------------------
 
 /**
  * Turns the ant towards the strongest of three readings taken ahead-left, ahead and

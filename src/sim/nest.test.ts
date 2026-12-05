@@ -127,7 +127,7 @@ describe('Nest planning', () => {
 
 describe('nest building by the colony', () => {
   it.each(SEEDS)('seed %i: ants dig the nest out and pile the soil on the mound', (seed) => {
-    const sim = new Simulation(seed, { ants: 240, lifecycle: false });
+    const sim = new Simulation(seed, { ants: 240, lifecycle: false, environment: false, predators: false });
     const areaAtStart = sim.nestArea;
     const moundAtStart = count(sim.world, Layer.Surface, Cell.Mound);
 
@@ -156,7 +156,7 @@ describe('nest building by the colony', () => {
   });
 
   it('stops digging once the nest is big enough', () => {
-    const sim = new Simulation(3, { ants: 40, piles: 0, foodSpawns: false, lifecycle: false });
+    const sim = new Simulation(3, { ants: 40, piles: 0, foodSpawns: false, lifecycle: false, environment: false, predators: false });
     const wanted = wantedNestArea(40, 0);
     for (let tick = 0; tick < 14_000; tick++) sim.step();
 

@@ -1,6 +1,8 @@
 import { TICKS_PER_DAY, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
+import { AntState } from './ant';
 import { updateAnt } from './behavior';
 import { Colony, Queen } from './colony';
+import { Environment } from './environment';
 import { distanceField, UNREACHABLE } from './flowfield';
 import { FoodMap, placePile } from './food';
 import { removeAnt, spawnAnt, updateLifecycle } from './lifecycle';
@@ -15,17 +17,21 @@ import {
   INITIAL_ANTS,
   INITIAL_PILES,
   INITIAL_STORES,
+  PILE_MAX_DISTANCE,
   PILE_MIN_DISTANCE,
   PILE_SPAWN_BELOW,
   PILE_SPAWN_EVERY,
+  PILES_AFTER_RAIN,
   PLAN_AHEAD,
   PLAN_EVERY,
+  RAIN_WASH_HALF_LIFE,
   ROT_EVERY,
   wantedNestArea,
   YOUNG_AGE,
 } from './params';
 import { evaporationFactor, PheromoneField } from './pheromones';
 import { Rng } from './rng';
+import { type Spider, updateSpiders } from './spiders';
 import { Layer, type World } from './world';
 import { generateWorld } from './worldgen';
 
@@ -33,6 +39,8 @@ import { generateWorld } from './worldgen';
 const START_OFFSET = TICKS_PER_DAY / 4;
 const HOME_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, HOME_TRAIL_HALF_LIFE);
 const FOOD_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, FOOD_TRAIL_HALF_LIFE);
+/** Extra fading of every trail, per evaporation step, in rain at full strength. */
+const RAIN_WASH = evaporationFactor(EVAPORATE_EVERY, RAIN_WASH_HALF_LIFE);
 
 /** Walking-distance maps the ants navigate by. Rebuilt whenever what they lead to changes. */
 export interface Fields {
@@ -60,6 +68,10 @@ export interface SimulationOptions {
    * off gives an immortal colony of fixed size, which is useful for testing behaviour.
    */
   lifecycle?: boolean;
+  /** Whether day turns to night and it rains now and then. On by default; off, it is always a dry noon. */
+  environment?: boolean;
+  /** Whether spiders come hunting. On by default. */
+  predators?: boolean;
 }
 
 /**
@@ -83,8 +95,14 @@ export class Simulation {
   /** Surface scent laid by ants carrying food; it rises towards the food. */
   readonly toFood: PheromoneField;
   readonly fields: Fields;
+  /** Light and weather on the surface. */
+  readonly env: Environment;
+  /** Spiders currently on the map. */
+  readonly spiders: Spider[] = [];
   readonly lifecycle: boolean;
   tick = 0;
+  private readonly environment: boolean;
+  private readonly predators: boolean;
   private readonly foodSpawns: boolean;
   private readonly seenTopology: [number, number];
   private seenNestRevision: number;
@@ -98,13 +116,19 @@ export class Simulation {
       piles = INITIAL_PILES,
       foodSpawns = true,
       lifecycle = true,
+      environment = true,
+      predators = true,
     } = options;
     const stores = options.stores ?? (lifecycle ? INITIAL_STORES : 0);
     this.lifecycle = lifecycle;
+    this.environment = environment;
+    this.predators = predators;
     this.foodSpawns = foodSpawns;
     this.seed = seed >>> 0;
     this.world = generateWorld({ width, height, seed: this.seed });
     this.rng = new Rng(this.seed ^ 0x5bd1e995);
+    this.env = new Environment(environment ? this.rng : null);
+    if (environment) this.env.update(0, this.timeOfDay, this.rng);
     this.nest = new Nest(this.world);
     this.food = new FoodMap(width, height);
     this.stores = new FoodMap(width, height);
@@ -124,7 +148,7 @@ export class Simulation {
     this.stock(stores);
     // The first pile is close by, so the colony finds something early on.
     if (piles > 0) this.spawnPile(PILE_MIN_DISTANCE, PILE_MIN_DISTANCE + 20);
-    for (let i = 1; i < piles; i++) this.spawnPile(PILE_MIN_DISTANCE);
+    for (let i = 1; i < piles; i++) this.spawnPile();
   }
 
   /** Advances the simulation by one tick. */
@@ -132,9 +156,19 @@ export class Simulation {
     this.tick++;
     this.refreshFields();
 
+    const env = this.env;
+    if (this.environment && env.update(this.tick, this.timeOfDay, this.rng) && this.foodSpawns) {
+      // The rain brings out things to eat.
+      for (let i = 0; i < PILES_AFTER_RAIN; i++) this.spawnPile();
+    }
+
     const colony = this.colony;
     colony.countStates();
     if (this.lifecycle) updateLifecycle(this);
+    if (this.predators) updateSpiders(this);
+
+    // An ant resting through the night uses half the energy.
+    const dozing = env.night && (this.tick & 1) === 0;
 
     // Backwards, so an ant that dies can be dropped from the list mid-loop.
     const ants = colony.ants;
@@ -142,7 +176,7 @@ export class Simulation {
       const ant = ants[i];
       if (this.lifecycle) {
         ant.age++;
-        ant.energy--;
+        if (!(dozing && ant.state === AntState.Resting)) ant.energy--;
         if (ant.energy <= 0) {
           colony.stats.starved++;
           removeAnt(this, i);
@@ -158,14 +192,16 @@ export class Simulation {
     }
 
     if (this.tick % EVAPORATE_EVERY === 0) {
-      this.toHome.evaporate(HOME_EVAPORATION);
-      this.toFood.evaporate(FOOD_EVAPORATION);
+      // Rain washes the trails away much faster than they fade on their own.
+      const wash = env.rain > 0 ? RAIN_WASH ** env.rain : 1;
+      this.toHome.evaporate(HOME_EVAPORATION * wash);
+      this.toFood.evaporate(FOOD_EVAPORATION * wash);
     }
 
     if (this.lifecycle && this.tick % ROT_EVERY === 0) this.food.decay();
 
     if (this.foodSpawns && this.tick % PILE_SPAWN_EVERY === 0 && this.food.total < PILE_SPAWN_BELOW) {
-      this.spawnPile(PILE_MIN_DISTANCE);
+      this.spawnPile();
     }
 
     if (this.tick % PLAN_EVERY === 0) this.planNest();
@@ -305,20 +341,37 @@ export class Simulation {
     }
   }
 
-  /** Puts a pile somewhere ants can walk to, at least minDistance steps from the nest. */
-  private spawnPile(minDistance: number, maxDistance = UNREACHABLE - 1): boolean {
+  /**
+   * A random surface cell ants can walk to, between minDistance and maxDistance
+   * steps from the nest. Returns -1 if it finds none.
+   */
+  pickSurfaceCell(minDistance: number, maxDistance = UNREACHABLE - 1): number {
     const { width, height } = this.world;
     const home = this.fields.surfaceHome;
     const margin = 5;
     for (let attempt = 0; attempt < 200; attempt++) {
       const x = margin + this.rng.int(width - margin * 2);
       const y = margin + this.rng.int(height - margin * 2);
-      const steps = home[this.world.index(x, y)];
+      const cell = this.world.index(x, y);
+      const steps = home[cell];
       if (steps === UNREACHABLE || steps < minDistance || steps > maxDistance) continue;
-      const radius = 2 + this.rng.int(2);
-      placePile(this.world, this.food, x, y, radius, FOOD_PER_CELL);
-      return true;
+      return cell;
     }
-    return false;
+    return -1;
+  }
+
+  /**
+   * Puts a pile somewhere ants can walk to, within the given range of steps from the
+   * nest. By default that is anywhere in foraging range but not on the doorstep.
+   */
+  private spawnPile(minDistance = PILE_MIN_DISTANCE, maxDistance = PILE_MAX_DISTANCE): boolean {
+    let cell = this.pickSurfaceCell(minDistance, maxDistance);
+    // A nest hemmed in by water or rock may have nothing in range; then anywhere reachable will do.
+    if (cell < 0) cell = this.pickSurfaceCell(minDistance);
+    if (cell < 0) return false;
+    const width = this.world.width;
+    const radius = 2 + this.rng.int(2);
+    placePile(this.world, this.food, cell % width, Math.floor(cell / width), radius, FOOD_PER_CELL);
+    return true;
   }
 }

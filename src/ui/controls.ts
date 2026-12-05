@@ -32,6 +32,21 @@ export interface ColonySnapshot {
   diedOfAge: number;
   starved: number;
   broodLost: number;
+  /** Ants caught by spiders. */
+  killed: number;
+  spidersKilled: number;
+  /** The spider on the map, if there is one. Health is a fraction of its maximum. */
+  spider: { health: number; leaving: boolean } | null;
+}
+
+/** Light and weather, for the status bar. */
+export interface SkySnapshot {
+  /** Fraction of the day elapsed, 0 at midnight. */
+  timeOfDay: number;
+  /** 0 in the dead of night, 1 in full daylight. */
+  light: number;
+  night: boolean;
+  raining: boolean;
 }
 
 /** Below this share of her reserves the queen is close to death. */
@@ -46,6 +61,7 @@ export class Controls {
   private readonly homeTrailButton = el<HTMLButtonElement>('btn-home-trail');
   private readonly seedInput = el<HTMLInputElement>('seed');
   private readonly clock = el('hud-clock');
+  private readonly sky = el('hud-sky');
   private readonly colony = el('hud-colony');
   private readonly tick = el('hud-tick');
   private readonly perf = el('hud-perf');
@@ -62,6 +78,7 @@ export class Controls {
     nest: row('col-nest'),
     born: row('col-born'),
     died: row('col-died'),
+    spiders: row('col-spiders'),
   };
 
   constructor(handlers: ControlHandlers) {
@@ -159,6 +176,8 @@ export class Controls {
       setRow(rows.queen, 'Нет', '');
       this.queenMeter.style.width = '0%';
     }
+    const spider = c.spider;
+    if (alert === '' && spider && !spider.leaving) alert = 'Паук охотится на муравьёв.';
     setText(this.alert, alert);
     this.alert.hidden = alert === '';
 
@@ -177,7 +196,22 @@ export class Controls {
       count(c.chambers, 'камера', 'камеры', 'камер'),
     );
     setRow(rows.born, n(c.born), c.broodLost > 0 ? `личинок погибло от голода: ${n(c.broodLost)}` : '');
-    setRow(rows.died, n(c.diedOfAge + c.starved), `от старости: ${n(c.diedOfAge)} · от голода: ${n(c.starved)}`);
+    setRow(
+      rows.died,
+      n(c.diedOfAge + c.starved + c.killed),
+      `от старости: ${n(c.diedOfAge)} · от голода: ${n(c.starved)} · от пауков: ${n(c.killed)}`,
+    );
+    setRow(
+      rows.spiders,
+      !spider ? 'Нет' : spider.leaving ? 'Уходит' : `Охотится, силы ${Math.round(spider.health * 100)}%`,
+      c.spidersKilled > 0 ? `побеждено: ${n(c.spidersKilled)}` : '',
+    );
+  }
+
+  /** Says what time of day it is and what the weather is doing. */
+  setSky(sky: SkySnapshot): void {
+    const phase = sky.night ? 'Ночь' : sky.light >= 1 ? 'День' : sky.timeOfDay < 0.5 ? 'Рассвет' : 'Сумерки';
+    setText(this.sky, `${phase}, ${sky.raining ? 'дождь' : 'ясно'}`);
   }
 
   setSeed(seed: number): void {

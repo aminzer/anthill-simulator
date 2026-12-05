@@ -81,6 +81,10 @@ export interface ColonyStats {
   diedOfAge: number;
   starved: number;
   broodLost: number;
+  /** Ants caught by spiders. */
+  killed: number;
+  /** Spiders the ants have brought down. */
+  spidersKilled: number;
   /** Units of food carried into the nest so far. */
   foodDelivered: number;
 }
@@ -96,6 +100,8 @@ export class Colony {
     diedOfAge: 0,
     starved: 0,
     broodLost: 0,
+    killed: 0,
+    spidersKilled: 0,
     foodDelivered: 0,
   };
   /** How many ants are in each state, indexed by AntState. Refreshed every tick. */

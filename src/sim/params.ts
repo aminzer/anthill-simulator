@@ -97,8 +97,62 @@ export const PUPA_TICKS = 900;
 export const INITIAL_PILES = 6;
 export const FOOD_PER_CELL = 16;
 /** Every this many ticks a new pile appears if the map is running low. */
-export const PILE_SPAWN_EVERY = 900;
+export const PILE_SPAWN_EVERY = 1500;
 export const PILE_SPAWN_BELOW = 2000;
 export const PILE_MIN_DISTANCE = 34;
+/** Piles turn up no further than this many steps from the nest, where foragers can find them. */
+export const PILE_MAX_DISTANCE = 120;
 /** Food left lying on the surface spoils: every this many ticks each cell of it loses a unit. */
-export const ROT_EVERY = 600;
+export const ROT_EVERY = 900;
+
+// Day and night. Hours of the 24-hour clock.
+export const DAWN_START = 4.5;
+export const DAWN_END = 6.5;
+export const DUSK_START = 19.5;
+export const DUSK_END = 21.5;
+/** Light level (0..1) below which it counts as night and foragers stay in. */
+export const NIGHT_BELOW = 0.3;
+
+// Rain
+export const RAIN_MIN_TICKS = 400;
+export const RAIN_MAX_TICKS = 1000;
+/** Dry weather between two showers lasts this long. */
+export const DRY_SPELL_MIN = TICKS_PER_DAY;
+export const DRY_SPELL_MAX = TICKS_PER_DAY * 3;
+/** Ticks a shower takes to build up to full strength, and to tail off. */
+export const RAIN_RAMP_TICKS = 150;
+/** At full strength rain halves every trail in this many ticks. */
+export const RAIN_WASH_HALF_LIFE = 100;
+/** Piles of food that turn up when a shower ends. */
+export const PILES_AFTER_RAIN = 1;
+
+// Spiders
+/** How often a spider gets the chance to turn up, and how likely it is to. */
+export const SPIDER_CHECK_EVERY = 600;
+export const SPIDER_SPAWN_CHANCE = 0.15;
+export const SPIDER_FIRST_AFTER = TICKS_PER_DAY / 2;
+/** Spiders leave colonies smaller than this alone. */
+export const SPIDER_MIN_COLONY = 80;
+/** Walking steps from the nest at which a spider turns up. */
+export const SPIDER_SPAWN_DISTANCE = 70;
+export const SPIDER_SPEED = 0.12;
+/** How far a spider sees an ant. */
+export const SPIDER_SENSE = 16;
+/** How close an ant must be for the spider to bite it. */
+export const SPIDER_REACH = 1.6;
+/** Ticks between bites; every bite kills an ant. */
+export const SPIDER_BITE_EVERY = 40;
+/** A fighting ant takes one point off per tick. */
+export const SPIDER_HEALTH = 600;
+/** A spider that has eaten this many ants has had enough. */
+export const SPIDER_APPETITE = 10;
+/** It also gives up and leaves after this long. */
+export const SPIDER_MAX_STAY = 2400;
+/** Ticks a departing spider takes to walk off. */
+export const SPIDER_LEAVE_TICKS = 360;
+/** With no ant in sight a spider closes in to this many steps from the nest, then roams. */
+export const SPIDER_PROWL_RADIUS = 14;
+/** Foragers with free jaws this close to a hunting spider go for it. */
+export const ALARM_RADIUS = 9;
+/** How close an ant must be to the spider to hurt it. */
+export const FIGHT_REACH = 1.3;

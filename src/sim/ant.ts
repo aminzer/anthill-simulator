@@ -1,4 +1,5 @@
 import type { Mouth } from './colony';
+import type { Spider } from './spiders';
 import { ANT_MAX_ENERGY } from './params';
 import type { Layer } from './world';
 
@@ -29,6 +30,8 @@ export const AntState = {
   Fetching: 11,
   /** Carrying a meal to the queen or a larva. */
   Feeding: 12,
+  /** On the surface, attacking a spider. */
+  Fighting: 13,
 } as const;
 export type AntState = (typeof AntState)[keyof typeof AntState];
 
@@ -49,6 +52,7 @@ export const ANT_STATE_NAMES: readonly string[] = [
   'Идёт поесть',
   'Берёт еду для кормления',
   'Кормит',
+  'Сражается',
 ];
 
 export const Cargo = {
@@ -83,6 +87,8 @@ export class Ant {
   targetY = 0;
   /** Who the ant is bringing a meal to while feeding. */
   mouth: Mouth | null = null;
+  /** The spider the ant is attacking while fighting. */
+  foe: Spider | null = null;
   /** Ticks lived. */
   age = 0;
   /** The age at which it dies of old age. */

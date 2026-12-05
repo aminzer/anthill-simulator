@@ -1,0 +1,207 @@
+import { downhill, UNREACHABLE } from './flowfield';
+import { placePile } from './food';
+import { removeAnt } from './lifecycle';
+import {
+  FOOD_PER_CELL,
+  SPIDER_APPETITE,
+  SPIDER_BITE_EVERY,
+  SPIDER_CHECK_EVERY,
+  SPIDER_FIRST_AFTER,
+  SPIDER_HEALTH,
+  SPIDER_LEAVE_TICKS,
+  SPIDER_MAX_STAY,
+  SPIDER_MIN_COLONY,
+  SPIDER_PROWL_RADIUS,
+  SPIDER_REACH,
+  SPIDER_SENSE,
+  SPIDER_SPAWN_CHANCE,
+  SPIDER_SPAWN_DISTANCE,
+  SPIDER_SPEED,
+  WANDER,
+} from './params';
+import type { Simulation } from './simulation';
+import { Layer } from './world';
+
+/** A hunting spider on the surface. It picks ants off one at a time until it is full, driven off or killed. */
+export class Spider {
+  readonly id: number;
+  x: number;
+  y: number;
+  prevX: number;
+  prevY: number;
+  heading: number;
+  health = SPIDER_HEALTH;
+  /** Ants eaten so far. */
+  eaten = 0;
+  /** Ticks since it turned up. */
+  age = 0;
+  /** Ticks until it can bite again. */
+  cooldown = SPIDER_BITE_EVERY;
+  /** Ticks left before a departing spider is gone; 0 while it is still hunting. */
+  leaving = 0;
+  alive = true;
+
+  constructor(id: number, x: number, y: number, heading: number) {
+    this.id = id;
+    this.x = x;
+    this.y = y;
+    this.prevX = x;
+    this.prevY = y;
+    this.heading = heading;
+  }
+
+  /** True while it is a danger to ants, and so worth attacking. */
+  get hunting(): boolean {
+    return this.alive && this.leaving === 0;
+  }
+}
+
+/** One tick for every spider, and now and then the arrival of a new one. */
+export function updateSpiders(sim: Simulation): void {
+  if (sim.tick % SPIDER_CHECK_EVERY === 0) maybeSpawn(sim);
+
+  const spiders = sim.spiders;
+  for (let i = spiders.length - 1; i >= 0; i--) {
+    const spider = spiders[i];
+    spider.prevX = spider.x;
+    spider.prevY = spider.y;
+    spider.age++;
+
+    if (spider.health <= 0) {
+      // The ants won. What is left of it is food.
+      placePile(sim.world, sim.food, Math.floor(spider.x), Math.floor(spider.y), 1, FOOD_PER_CELL);
+      sim.colony.stats.spidersKilled++;
+      remove(sim, i);
+      continue;
+    }
+
+    if (spider.leaving > 0) {
+      if (--spider.leaving === 0) remove(sim, i);
+      else walkAway(spider, sim);
+      continue;
+    }
+
+    // Full, out of patience, or caught by nightfall or rain: time to go.
+    if (spider.eaten >= SPIDER_APPETITE || spider.age > SPIDER_MAX_STAY || sim.env.shelter) {
+      spider.leaving = SPIDER_LEAVE_TICKS;
+      continue;
+    }
+
+    hunt(spider, sim);
+  }
+}
+
+/** Puts a spider on the map. Without a position it turns up somewhere far from the nest. */
+export function spawnSpider(sim: Simulation, x?: number, y?: number): Spider | null {
+  if (x === undefined || y === undefined) {
+    let cell = -1;
+    for (let distance = SPIDER_SPAWN_DISTANCE; cell < 0 && distance >= 10; distance -= 20) {
+      cell = sim.pickSurfaceCell(distance);
+    }
+    if (cell < 0) return null;
+    x = (cell % sim.world.width) + 0.5;
+    y = Math.floor(cell / sim.world.width) + 0.5;
+  }
+  const spider = new Spider(sim.colony.newId(), x, y, sim.rng.range(0, Math.PI * 2));
+  sim.spiders.push(spider);
+  return spider;
+}
+
+/** A spider wanders in on a dry day, one at a time, once the colony is big enough to bear it. */
+function maybeSpawn(sim: Simulation): void {
+  if (sim.spiders.length > 0) return;
+  if (sim.tick < SPIDER_FIRST_AFTER) return;
+  if (sim.colony.ants.length < SPIDER_MIN_COLONY) return;
+  if (sim.env.light < 1 || sim.env.rain > 0) return;
+  if (!sim.rng.chance(SPIDER_SPAWN_CHANCE)) return;
+  spawnSpider(sim);
+}
+
+function remove(sim: Simulation, index: number): void {
+  const spiders = sim.spiders;
+  spiders[index].alive = false;
+  spiders[index] = spiders[spiders.length - 1];
+  spiders.pop();
+}
+
+/** Goes for the nearest ant in sight, or prowls towards the nest to find some. */
+function hunt(spider: Spider, sim: Simulation): void {
+  const ants = sim.colony.ants;
+  let nearest = -1;
+  let nearestSquared = SPIDER_SENSE * SPIDER_SENSE;
+  for (let i = 0; i < ants.length; i++) {
+    const ant = ants[i];
+    if (ant.layer !== Layer.Surface) continue;
+    const dx = ant.x - spider.x;
+    const dy = ant.y - spider.y;
+    const squared = dx * dx + dy * dy;
+    if (squared < nearestSquared) {
+      nearestSquared = squared;
+      nearest = i;
+    }
+  }
+
+  if (spider.cooldown > 0) spider.cooldown--;
+
+  if (nearest >= 0) {
+    const prey = ants[nearest];
+    spider.heading = Math.atan2(prey.y - spider.y, prey.x - spider.x);
+    if (nearestSquared <= SPIDER_REACH * SPIDER_REACH) {
+      // In reach: it stands its ground and bites when it can.
+      if (spider.cooldown === 0) {
+        removeAnt(sim, nearest);
+        sim.colony.stats.killed++;
+        spider.eaten++;
+        spider.cooldown = SPIDER_BITE_EVERY;
+      }
+      return;
+    }
+    step(spider, sim, SPIDER_SPEED);
+    return;
+  }
+
+  // Nobody in sight. Ants are thickest around the nest, so drift that way, then roam.
+  const world = sim.world;
+  const cx = Math.floor(spider.x);
+  const cy = Math.floor(spider.y);
+  const home = sim.fields.surfaceHome;
+  const steps = home[world.index(cx, cy)];
+  if (steps !== UNREACHABLE && steps > SPIDER_PROWL_RADIUS) {
+    const next = downhill(world, home, cx, cy);
+    if (next >= 0) {
+      const tx = (next % world.width) + 0.5;
+      const ty = Math.floor(next / world.width) + 0.5;
+      spider.heading = Math.atan2(ty - spider.y, tx - spider.x);
+    }
+  } else {
+    spider.heading += (sim.rng.next() - 0.5) * WANDER;
+  }
+  step(spider, sim, SPIDER_SPEED * 0.7);
+}
+
+/** Heads away from the nest. */
+function walkAway(spider: Spider, sim: Simulation): void {
+  const entrance = sim.world.entrances[0];
+  if (entrance) {
+    const away = Math.atan2(spider.y - (entrance.y + 0.5), spider.x - (entrance.x + 0.5));
+    spider.heading = away + (sim.rng.next() - 0.5) * WANDER;
+  }
+  step(spider, sim, SPIDER_SPEED * 1.4);
+}
+
+/** Moves along the heading, veering round anything it cannot walk on. */
+function step(spider: Spider, sim: Simulation, speed: number): void {
+  for (let k = 0; k <= 4; k++) {
+    for (const side of k === 0 ? [1] : [1, -1]) {
+      const heading = spider.heading + side * k * 0.6;
+      const nx = spider.x + Math.cos(heading) * speed;
+      const ny = spider.y + Math.sin(heading) * speed;
+      if (!sim.world.isWalkable(Layer.Surface, Math.floor(nx), Math.floor(ny))) continue;
+      spider.x = nx;
+      spider.y = ny;
+      spider.heading = heading;
+      return;
+    }
+  }
+  spider.heading += Math.PI * (0.5 + sim.rng.next());
+}

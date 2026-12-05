@@ -112,7 +112,7 @@ describe('foraging', () => {
   const SEEDS = [1, 42, 1337];
 
   it.each(SEEDS)('seed %i: the colony brings food home and nobody walks through walls', (seed) => {
-    const sim = new Simulation(seed, { lifecycle: false });
+    const sim = new Simulation(seed, { lifecycle: false, environment: false, predators: false });
     const foodAtStart = sim.food.total;
     let seenOnSurface = false;
 
@@ -134,7 +134,7 @@ describe('foraging', () => {
   });
 
   it('ants only carry food while heading home or unloading', () => {
-    const sim = new Simulation(7, { lifecycle: false });
+    const sim = new Simulation(7, { lifecycle: false, environment: false, predators: false });
     for (let tick = 0; tick < 4000; tick++) sim.step();
     for (const ant of sim.colony.ants) {
       if (ant.cargo !== Cargo.Food) continue;

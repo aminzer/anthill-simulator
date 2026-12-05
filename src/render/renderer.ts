@@ -1,6 +1,6 @@
 import { AntState, Cargo, type Ant } from '../sim/ant';
 import { BroodStage, type Queen } from '../sim/colony';
-import { LARVA_TICKS } from '../sim/params';
+import { LARVA_TICKS, SPIDER_HEALTH } from '../sim/params';
 import type { Simulation } from '../sim/simulation';
 import { CELL_INFO, Layer, type Cell, type Point, type World } from '../sim/world';
 import type { Camera } from './camera';
@@ -13,11 +13,17 @@ import {
   FOOD_COLOR,
   FOOD_TRAIL_COLOR,
   HOME_TRAIL_COLOR,
+  NIGHT_TINT,
   PALETTE,
   PLAN_COLOR,
   QUEEN_COLOR,
   QUEEN_RING,
+  RAIN_COLOR,
+  RAIN_TINT,
   SOIL_COLOR,
+  SPIDER_COLOR,
+  SPIDER_MARK,
+  SPIDER_RING,
 } from './palette';
 
 /** Everything one frame needs to know. */
@@ -44,6 +50,9 @@ const BROOD_OUTLINE_MIN_ZOOM = 6;
 const BROOD_STAGES = [BroodStage.Egg, BroodStage.Larva, BroodStage.Pupa] as const;
 /** The queen is drawn this many times the size of a worker. */
 const QUEEN_SCALE = 1.9;
+/** In a downpour there is one streak of rain for every this many square pixels of view. */
+const RAIN_AREA_PER_STREAK = 2600;
+const RAIN_MAX_STREAKS = 900;
 
 /**
  * Draws the world to the canvas. Each layer's terrain is baked once into a
@@ -124,12 +133,137 @@ export class Renderer {
     this.drawAnts(camera, scene, px);
     const queen = scene.sim.colony.queen;
     if (queen && layer === Layer.Underground) this.drawQueen(camera, queen, px);
+    if (layer === Layer.Surface) {
+      this.drawSpiders(camera, scene, px);
+      this.drawSky(scene, world);
+    }
     this.drawEntranceMarkers(camera, world, layer, px);
 
     if (hover && camera.zoom >= 5 && world.inBounds(hover.x, hover.y)) {
       ctx.lineWidth = 1.5 * px;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
       ctx.strokeRect(hover.x, hover.y, 1, 1);
+    }
+
+    if (layer === Layer.Surface && scene.sim.env.rain > 0) this.drawRain(scene);
+  }
+
+  /** Darkens the surface at night and greys it in the rain. */
+  private drawSky(scene: Scene, world: World): void {
+    const { ctx } = this;
+    const env = scene.sim.env;
+    const dark = (1 - env.light) * NIGHT_TINT[3];
+    if (dark > 0) {
+      ctx.fillStyle = `rgba(${NIGHT_TINT[0]}, ${NIGHT_TINT[1]}, ${NIGHT_TINT[2]}, ${dark.toFixed(3)})`;
+      ctx.fillRect(0, 0, world.width, world.height);
+    }
+    const wet = env.rain * RAIN_TINT[3];
+    if (wet > 0) {
+      ctx.fillStyle = `rgba(${RAIN_TINT[0]}, ${RAIN_TINT[1]}, ${RAIN_TINT[2]}, ${wet.toFixed(3)})`;
+      ctx.fillRect(0, 0, world.width, world.height);
+    }
+  }
+
+  /** Slanting streaks across the whole view, drawn in screen pixels so they ignore the camera. */
+  private drawRain(scene: Scene): void {
+    const { ctx, canvas, dpr } = this;
+    const strength = scene.sim.env.rain;
+    const time = scene.sim.tick + scene.alpha;
+    const width = canvas.width;
+    const height = canvas.height;
+    const area = (width * height) / (dpr * dpr);
+    const streaks = Math.min(RAIN_MAX_STREAKS, Math.round((area / RAIN_AREA_PER_STREAK) * strength));
+    const length = 15 * dpr;
+    const slant = -0.3;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    for (let i = 0; i < streaks; i++) {
+      // Each streak keeps its own lane and speed, and wraps round when it leaves the view.
+      const fall = (9 + 7 * scatter(i, 3)) * dpr * time;
+      const x = wrap(scatter(i, 1) * width + fall * slant, width + length) - length * 0.5;
+      const y = wrap(scatter(i, 2) * height + fall, height + length) - length;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + length * slant, y + length);
+    }
+    ctx.lineWidth = dpr;
+    ctx.strokeStyle = `rgba(${RAIN_COLOR[0]}, ${RAIN_COLOR[1]}, ${RAIN_COLOR[2]}, ${(0.18 + 0.3 * strength).toFixed(3)})`;
+    ctx.stroke();
+  }
+
+  /** Spiders: eight bent legs round a two-part body, about three cells across. */
+  private drawSpiders(camera: Camera, scene: Scene, px: number): void {
+    const { ctx } = this;
+    const { sim, alpha } = scene;
+
+    for (const spider of sim.spiders) {
+      const x = spider.prevX + (spider.x - spider.prevX) * alpha;
+      const y = spider.prevY + (spider.y - spider.prevY) * alpha;
+      const moving = spider.x !== spider.prevX || spider.y !== spider.prevY;
+      const swing = moving ? Math.sin((sim.tick + alpha) * 0.55 + spider.id) * 0.2 : 0;
+
+      ctx.save();
+      // A spider that has had enough fades out as it walks off.
+      if (spider.leaving > 0) ctx.globalAlpha = Math.min(1, spider.leaving / 120);
+
+      // Zoomed out it is only a few pixels across, so a ring points it out.
+      if (camera.zoom < DETAIL_MIN_ZOOM) {
+        ctx.beginPath();
+        ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+        ctx.lineWidth = 1.5 * px;
+        ctx.strokeStyle = SPIDER_RING;
+        ctx.stroke();
+      }
+
+      ctx.translate(x, y);
+      ctx.rotate(spider.heading);
+
+      // Legs: four pairs fanned from front to back, each with a knee; neighbours swing in turn.
+      ctx.beginPath();
+      for (let leg = 0; leg < 4; leg++) {
+        const root = 0.5 - leg * 0.2;
+        const fan = (1.5 - leg) * 0.6;
+        const shift = leg % 2 === 0 ? swing : -swing;
+        for (let side = -1; side <= 1; side += 2) {
+          const sway = shift * side;
+          ctx.moveTo(root, side * 0.22);
+          ctx.lineTo(root + fan * 0.6 + sway * 0.5, side * 1.0);
+          ctx.lineTo(root + fan * 1.3 + sway, side * 1.75);
+        }
+      }
+      ctx.lineWidth = 0.12;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = SPIDER_COLOR;
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+
+      // Body: a big abdomen behind a smaller front part.
+      ctx.fillStyle = SPIDER_COLOR;
+      ctx.beginPath();
+      ctx.ellipse(-0.72, 0, 0.74, 0.6, 0, 0, Math.PI * 2);
+      ctx.moveTo(0.76, 0);
+      ctx.ellipse(0.32, 0, 0.44, 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = SPIDER_MARK;
+      ctx.beginPath();
+      ctx.ellipse(-0.78, 0, 0.34, 0.15, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Once the ants have hurt it, a bar above shows how much fight it has left.
+      if (spider.health < SPIDER_HEALTH && spider.leaving === 0) {
+        const left = Math.max(0, spider.health / SPIDER_HEALTH);
+        const barWidth = Math.max(2.6, 26 * px);
+        const barHeight = Math.max(0.22, 3 * px);
+        const top = y - 2.4 - barHeight;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+        ctx.fillRect(x - barWidth / 2, top, barWidth, barHeight);
+        ctx.fillStyle = SPIDER_RING;
+        ctx.fillRect(x - barWidth / 2, top, barWidth * left, barHeight);
+      }
     }
   }
 
@@ -492,6 +626,17 @@ const CARGO_COLOR: Record<Cargo, string> = {
 
 function cssColor(rgb: readonly [number, number, number]): string {
   return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+}
+
+/** A fixed pseudo-random number in 0..1 for an index and a channel. */
+function scatter(index: number, channel: number): number {
+  const value = Math.sin(index * 12.9898 + channel * 78.233) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+/** Like %, but never negative. */
+function wrap(value: number, size: number): number {
+  return ((value % size) + size) % size;
 }
 
 function get2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {

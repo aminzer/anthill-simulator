@@ -54,3 +54,14 @@ export const PLAN_COLOR = [255, 232, 170] as const;
 export const FOOD_TRAIL_COLOR = [255, 222, 74] as const;
 /** Scent laid by ants leaving the nest: leads home. */
 export const HOME_TRAIL_COLOR = [196, 156, 255] as const;
+
+export const SPIDER_COLOR = '#261a26';
+/** The mark on a spider's back. */
+export const SPIDER_MARK = '#c2452f';
+/** Ring that marks a spider when the view is zoomed out. */
+export const SPIDER_RING = 'rgba(255, 104, 78, 0.9)';
+/** Laid over the surface at night; the first three numbers are the colour, the last how strong it gets. */
+export const NIGHT_TINT = [8, 14, 44, 0.62] as const;
+/** Laid over the surface in rain. */
+export const RAIN_TINT = [52, 62, 80, 0.26] as const;
+export const RAIN_COLOR = [196, 214, 238] as const;

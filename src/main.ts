@@ -3,9 +3,10 @@ import { SPEEDS, TICKS_PER_SECOND, WORLD_HEIGHT, WORLD_WIDTH } from './config';
 import { Camera } from './render/camera';
 import { Renderer } from './render/renderer';
 import { BroodStage } from './sim/colony';
-import { QUEEN_MAX_ENERGY } from './sim/params';
+import { QUEEN_MAX_ENERGY, SPIDER_HEALTH } from './sim/params';
 import { parseSeed, randomSeed } from './sim/rng';
 import { Simulation } from './sim/simulation';
+import { spawnSpider } from './sim/spiders';
 import { FixedStepper } from './sim/stepper';
 import { Cell, CELL_INFO, Layer, type Point } from './sim/world';
 import { Controls } from './ui/controls';
@@ -90,6 +91,7 @@ function showColony(): void {
   const { queen, stats } = colony;
   let outside = 0;
   for (const ant of colony.ants) if (ant.layer === Layer.Surface) outside++;
+  const spider = sim.spiders.length > 0 ? sim.spiders[0] : null;
   controls.setColony({
     queen: queen && {
       alive: queen.alive,
@@ -112,7 +114,13 @@ function showColony(): void {
     diedOfAge: stats.diedOfAge,
     starved: stats.starved,
     broodLost: stats.broodLost,
+    killed: stats.killed,
+    spidersKilled: stats.spidersKilled,
+    spider: spider ? { health: Math.max(0, spider.health / SPIDER_HEALTH), leaving: spider.leaving > 0 } : null,
   });
+
+  const env = sim.env;
+  controls.setSky({ timeOfDay: sim.timeOfDay, light: env.light, night: env.night, raining: env.raining });
 }
 
 function newWorld(seed: number): void {
@@ -146,8 +154,13 @@ function showHover(): void {
     } else if (cell === Cell.Chamber && sim.stores.amounts[index] > 0) {
       name = `Камера, еды: ${n(sim.stores.amounts[index])}`;
     }
-  } else if (sim.food.amounts[index] > 0) {
-    name = `Еда, ${count(sim.food.amounts[index], 'единица', 'единицы', 'единиц')}`;
+  } else {
+    const { x, y } = hover;
+    const spider = sim.spiders.find((s) => Math.hypot(s.x - x - 0.5, s.y - y - 0.5) < 1.6);
+    if (spider) name = `Паук, силы ${Math.round(Math.max(0, spider.health / SPIDER_HEALTH) * 100)}%`;
+    else if (sim.food.amounts[index] > 0) {
+      name = `Еда, ${count(sim.food.amounts[index], 'единица', 'единицы', 'единиц')}`;
+    }
   }
   controls.setCell(`${name} (${hover.x}, ${hover.y})`);
 }
@@ -228,6 +241,7 @@ if (import.meta.env.DEV) {
       },
       camera,
       renderer,
+      spawnSpider: (x?: number, y?: number) => spawnSpider(sim, x, y),
     },
   });
 }
