@@ -34,6 +34,27 @@ export class FoodMap {
     return added;
   }
 
+  /** Removes whatever lies on a cell and returns how many units that was. */
+  clear(x: number, y: number): number {
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return 0;
+    const i = y * this.width + x;
+    const removed = this.amounts[i];
+    if (removed === 0) return 0;
+    this.amounts[i] = 0;
+    this.total -= removed;
+    this.occupancy++;
+    return removed;
+  }
+
+  /** Replaces the whole map, e.g. with one read from a save. */
+  load(amounts: ArrayLike<number>): void {
+    this.amounts.set(amounts);
+    let total = 0;
+    for (let i = 0; i < this.amounts.length; i++) total += this.amounts[i];
+    this.total = total;
+    this.occupancy++;
+  }
+
   /** True if (x, y) or one of its eight neighbours holds food. */
   near(x: number, y: number): boolean {
     return this.findNear(x, y) >= 0;

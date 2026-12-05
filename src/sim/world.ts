@@ -92,6 +92,13 @@ export class World {
     if (CELL_INFO[old].walkable !== CELL_INFO[cell].walkable) this.topology[layer]++;
   }
 
+  /** Replaces every cell of a layer at once, e.g. with ones read from a save. */
+  load(layer: Layer, cells: ArrayLike<number>): void {
+    this.cells[layer].set(cells);
+    this.revision[layer]++;
+    this.topology[layer]++;
+  }
+
   isWalkable(layer: Layer, x: number, y: number): boolean {
     return CELL_INFO[this.get(layer, x, y)].walkable;
   }

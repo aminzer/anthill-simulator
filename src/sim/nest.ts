@@ -1,4 +1,5 @@
 import { distanceField, UNREACHABLE } from './flowfield';
+import { packRuns, unpackRuns } from './pack';
 import type { Rng } from './rng';
 import { Cell, CELL_INFO, Layer, type World } from './world';
 
@@ -9,6 +10,16 @@ export interface Chamber {
   remaining: number;
   /** Underground: steps to the nearest cell of this chamber. Only kept up to date once finished. */
   field: Uint16Array;
+}
+
+/** What a Nest is saved as. The per-cell arrays are run-length encoded. */
+export interface NestData {
+  planned: number[];
+  claimed: number[];
+  chamberOf: number[];
+  chambers: { cells: number[]; remaining: number }[];
+  open: number[];
+  pending: number[];
 }
 
 /** Planned cells keep this far from the edge of the map. */
@@ -80,6 +91,39 @@ export class Nest {
   /** Cells planned but not yet dug. */
   get pending(): number {
     return this.pendingCells.size;
+  }
+
+  snapshot(): NestData {
+    return {
+      planned: packRuns(this.planned),
+      claimed: packRuns(this.claimed),
+      chamberOf: packRuns(this.chamberOf),
+      chambers: this.chambers.map((chamber) => ({ cells: [...chamber.cells], remaining: chamber.remaining })),
+      open: [...this.open],
+      pending: [...this.pendingCells],
+    };
+  }
+
+  /** Puts back a saved plan and excavation. The world's cells must already be the saved ones. */
+  restore(data: NestData): void {
+    const size = this.planned.length;
+    unpackRuns(data.planned, this.planned);
+    unpackRuns(data.claimed, this.claimed);
+    unpackRuns(data.chamberOf, this.chamberOf);
+
+    this.chambers.length = 0;
+    for (const { cells, remaining } of data.chambers) {
+      const field = new Uint16Array(size).fill(UNREACHABLE);
+      this.chambers.push({ id: this.chambers.length, cells: [...cells], remaining, field });
+    }
+    this.open.length = 0;
+    for (const cell of data.open) this.open.push(cell);
+    this.pendingCells.clear();
+    for (const cell of data.pending) this.pendingCells.add(cell);
+
+    this.revision++;
+    this.rebuildChamberFields();
+    this.rebuildDigField();
   }
 
   /** Recomputes where diggers should go. Call after `revision` changes. */

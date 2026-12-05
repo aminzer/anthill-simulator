@@ -12,6 +12,7 @@ export interface InputHandlers {
   toggleHomeTrail(): void;
   setTool(tool: Tool): void;
   toggleGuide(): void;
+  toggleCharts(): void;
   /** Escape: close whatever is open. */
   dismiss(): void;
   /** The user moved the view by dragging or with the keys. */
@@ -148,8 +149,17 @@ export function attachInput(canvas: HTMLCanvasElement, camera: Camera, handlers:
       case 'KeyE':
         handlers.setTool('food');
         break;
+      case 'KeyR':
+        handlers.setTool('rock');
+        break;
+      case 'KeyX':
+        handlers.setTool('clear');
+        break;
       case 'KeyG':
         handlers.toggleGuide();
+        break;
+      case 'KeyC':
+        handlers.toggleCharts();
         break;
       case 'Escape':
         handlers.dismiss();

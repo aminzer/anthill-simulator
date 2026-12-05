@@ -1,6 +1,7 @@
 /** Seeded random generator (mulberry32), so a seed always gives the same run. */
 export class Rng {
-  private state: number;
+  /** Everything the generator remembers. Putting a saved value back resumes the same sequence. */
+  state: number;
 
   constructor(seed: number) {
     this.state = seed >>> 0;

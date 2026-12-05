@@ -108,7 +108,8 @@ export class Colony {
   readonly census: number[] = new Array<number>(ANT_STATE_COUNT).fill(0);
   /** Mouths that want food and have no worker coming. Refreshed every tick. */
   hungryMouths = 0;
-  private nextId = 0;
+  /** The id the next ant or spider will get. */
+  nextId = 0;
 
   /** Ants currently on excavation duty, from walking to the site to dumping the soil. */
   get diggers(): number {

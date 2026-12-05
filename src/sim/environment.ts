@@ -35,8 +35,8 @@ export class Environment {
   rain = 0;
   /** Showers so far, counting one in progress. */
   showers = 0;
-  /** When the weather next turns; Infinity where it never does. */
-  private changeAt: number;
+  /** The tick the weather next turns on; Infinity where it never does. */
+  changeAt: number;
 
   /** With changes off it is always a dry noon, which keeps behaviour tests free of nights and showers. */
   constructor(rng: Rng | null) {

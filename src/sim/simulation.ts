@@ -5,6 +5,7 @@ import { Colony, Queen } from './colony';
 import { Environment } from './environment';
 import { distanceField, UNREACHABLE } from './flowfield';
 import { FoodMap, placePile } from './food';
+import { History } from './history';
 import { removeAnt, spawnAnt, updateLifecycle } from './lifecycle';
 import { Nest } from './nest';
 import {
@@ -24,7 +25,10 @@ import {
   PILES_AFTER_RAIN,
   PLAN_AHEAD,
   PLAN_EVERY,
+  RAIN_MAX_TICKS,
+  RAIN_MIN_TICKS,
   RAIN_WASH_HALF_LIFE,
+  ROCK_FREE_RADIUS,
   ROT_EVERY,
   wantedNestArea,
   YOUNG_AGE,
@@ -32,11 +36,34 @@ import {
 import { evaporationFactor, PheromoneField } from './pheromones';
 import { Rng } from './rng';
 import { type Spider, updateSpiders } from './spiders';
-import { Layer, type World } from './world';
+import { Cell, Layer, type World } from './world';
 import { generateWorld } from './worldgen';
 
 /** Tick 0 is 06:00 on day 1. */
 const START_OFFSET = TICKS_PER_DAY / 4;
+
+/** The day a tick falls on, starting at 1. */
+export function dayOf(tick: number): number {
+  return 1 + Math.floor((tick + START_OFFSET) / TICKS_PER_DAY);
+}
+
+/** The fraction of its day elapsed at a tick: 0 at midnight, 0.5 at noon. */
+export function timeOfDayAt(tick: number): number {
+  return ((tick + START_OFFSET) % TICKS_PER_DAY) / TICKS_PER_DAY;
+}
+
+/** The time of day at a tick, as HH:MM. */
+export function clockOf(tick: number): string {
+  const minutes = Math.floor(timeOfDayAt(tick) * 24 * 60);
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const mm = String(minutes % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/** The tick on which a day begins, at midnight. Day 1 began before tick 0. */
+export function midnightBefore(day: number): number {
+  return (day - 1) * TICKS_PER_DAY - START_OFFSET;
+}
 const HOME_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, HOME_TRAIL_HALF_LIFE);
 const FOOD_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, FOOD_TRAIL_HALF_LIFE);
 /** Extra fading of every trail, per evaporation step, in rain at full strength. */
@@ -50,6 +77,14 @@ export interface Fields {
   toEntrance: Uint16Array;
   /** Underground: steps to the nearest cell holding stored food. */
   toStores: Uint16Array;
+}
+
+/** The switches a run was started with. They stay as they are for the whole run. */
+export interface SimulationSettings {
+  foodSpawns: boolean;
+  lifecycle: boolean;
+  environment: boolean;
+  predators: boolean;
 }
 
 export interface SimulationOptions {
@@ -99,6 +134,8 @@ export class Simulation {
   readonly env: Environment;
   /** Spiders currently on the map. */
   readonly spiders: Spider[] = [];
+  /** The colony's numbers over the run so far, for the charts. */
+  readonly history = new History();
   readonly lifecycle: boolean;
   tick = 0;
   private readonly environment: boolean;
@@ -149,6 +186,17 @@ export class Simulation {
     // The first pile is close by, so the colony finds something early on.
     if (piles > 0) this.spawnPile(PILE_MIN_DISTANCE, PILE_MIN_DISTANCE + 20);
     for (let i = 1; i < piles; i++) this.spawnPile();
+    this.recordHistory();
+  }
+
+  /** The switches this run was started with. */
+  get settings(): SimulationSettings {
+    return {
+      foodSpawns: this.foodSpawns,
+      lifecycle: this.lifecycle,
+      environment: this.environment,
+      predators: this.predators,
+    };
   }
 
   /** Advances the simulation by one tick. */
@@ -205,11 +253,86 @@ export class Simulation {
     }
 
     if (this.tick % PLAN_EVERY === 0) this.planNest();
+    if (this.history.due(this.tick)) this.recordHistory();
+  }
+
+  private recordHistory(): void {
+    this.history.record(this.tick, {
+      workers: this.colony.ants.length,
+      brood: this.colony.brood.length,
+      stores: this.stores.total,
+      onMap: this.food.total,
+    });
+  }
+
+  /**
+   * Makes the navigation maps match the world as it is right now. Needed after the
+   * state has been replaced wholesale, as when a save is loaded.
+   */
+  resync(): void {
+    this.seenTopology[Layer.Surface] = -1;
+    this.seenTopology[Layer.Underground] = -1;
+    this.seenStores = -1;
+    this.seenNestRevision = -1;
+    this.refreshFields();
   }
 
   /** Drops food at a surface cell (used when the user feeds the colony). Returns units placed. */
   dropFood(x: number, y: number, radius = 2): number {
     return placePile(this.world, this.food, x, y, radius, FOOD_PER_CELL);
+  }
+
+  /**
+   * Puts a boulder on the surface: every cell of open ground within the radius turns to
+   * rock. The nest's doorstep, water and cells somebody is standing on are left alone.
+   * Returns the number of cells changed.
+   */
+  placeRocks(cx: number, cy: number, radius = 1): number {
+    const world = this.world;
+    const taken = new Set<number>();
+    for (const ant of this.colony.ants) {
+      if (ant.layer === Layer.Surface) taken.add(world.index(Math.floor(ant.x), Math.floor(ant.y)));
+    }
+    for (const spider of this.spiders) taken.add(world.index(Math.floor(spider.x), Math.floor(spider.y)));
+
+    const reach = radius + 0.4;
+    let changed = 0;
+    for (let y = cy - radius; y <= cy + radius; y++) {
+      for (let x = cx - radius; x <= cx + radius; x++) {
+        if (!world.inBounds(x, y) || Math.hypot(x - cx, y - cy) > reach) continue;
+        const cell = world.get(Layer.Surface, x, y);
+        if (cell !== Cell.Grass && cell !== Cell.Dirt && cell !== Cell.Sand) continue;
+        if (taken.has(world.index(x, y))) continue;
+        if (world.entrances.some((e) => Math.hypot(x - e.x, y - e.y) <= ROCK_FREE_RADIUS)) continue;
+        world.set(Layer.Surface, x, y, Cell.Rock);
+        this.food.clear(x, y);
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  /** Clears rock from the surface within the radius, leaving bare earth. Returns the number of cells changed. */
+  clearRocks(cx: number, cy: number, radius = 1): number {
+    const world = this.world;
+    const reach = radius + 0.4;
+    let changed = 0;
+    for (let y = cy - radius; y <= cy + radius; y++) {
+      for (let x = cx - radius; x <= cx + radius; x++) {
+        if (Math.hypot(x - cx, y - cy) > reach) continue;
+        if (!world.inBounds(x, y) || world.get(Layer.Surface, x, y) !== Cell.Rock) continue;
+        world.set(Layer.Surface, x, y, Cell.Dirt);
+        changed++;
+      }
+    }
+    return changed;
+  }
+
+  /** Starts a shower right now. Returns false if it is already raining or this world has no weather. */
+  startRain(): boolean {
+    if (!this.environment || this.env.raining) return false;
+    this.env.startRain(this.tick, Math.round((RAIN_MIN_TICKS + RAIN_MAX_TICKS) / 2));
+    return true;
   }
 
   /** Open cells underground: tunnels and chambers. */
@@ -234,20 +357,17 @@ export class Simulation {
 
   /** Day number, starting at 1. */
   get day(): number {
-    return 1 + Math.floor((this.tick + START_OFFSET) / TICKS_PER_DAY);
+    return dayOf(this.tick);
   }
 
   /** Fraction of the current day elapsed, 0 at midnight and 0.5 at noon. */
   get timeOfDay(): number {
-    return ((this.tick + START_OFFSET) % TICKS_PER_DAY) / TICKS_PER_DAY;
+    return timeOfDayAt(this.tick);
   }
 
   /** Time of day as HH:MM. */
   get clock(): string {
-    const minutes = Math.floor(this.timeOfDay * 24 * 60);
-    const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
-    const mm = String(minutes % 60).padStart(2, '0');
-    return `${hh}:${mm}`;
+    return clockOf(this.tick);
   }
 
   /** Plans more nest while the colony wants more room than is dug or already planned. */

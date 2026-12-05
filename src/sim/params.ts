@@ -143,6 +143,8 @@ export const SPIDER_SPEED = 0.12;
 export const SPIDER_SENSE = 16;
 /** How close an ant must be for the spider to bite it. */
 export const SPIDER_REACH = 1.6;
+/** The longest walk, in steps, a spider will take round water or rock to get at an ant it can smell. */
+export const SPIDER_DETOUR = 40;
 /** Ticks between bites; every bite kills an ant. */
 export const SPIDER_BITE_EVERY = 40;
 /** A fighting ant takes one point off per tick. */
@@ -159,3 +161,8 @@ export const SPIDER_PROWL_RADIUS = 14;
 export const ALARM_RADIUS = 9;
 /** How close an ant must be to the spider to hurt it. */
 export const FIGHT_REACH = 1.3;
+
+// --- The user's tools --------------------------------------------------------
+
+/** Boulders cannot be put this close to a nest entrance, so the colony can never be walled in at its door. */
+export const ROCK_FREE_RADIUS = 4;

@@ -78,3 +78,32 @@ export function downhill(world: World, field: Uint16Array, cx: number, cy: numbe
   }
   return best;
 }
+
+/**
+ * Index of the neighbouring cell (of eight) furthest from the sources, or -1 if no
+ * neighbour is further than (cx, cy) itself. The mirror of downhill: following it
+ * leads away from the sources by ground that can be walked on.
+ */
+export function uphill(world: World, field: Uint16Array, cx: number, cy: number): number {
+  if (!world.inBounds(cx, cy)) return -1;
+  let best = -1;
+  let bestDist = field[world.index(cx, cy)];
+  if (bestDist === UNREACHABLE) return -1;
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (dx === 0 && dy === 0) continue;
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (!world.inBounds(nx, ny)) continue;
+      const j = world.index(nx, ny);
+      if (field[j] === UNREACHABLE || field[j] <= bestDist) continue;
+      if (dx !== 0 && dy !== 0) {
+        if (field[world.index(nx, cy)] === UNREACHABLE || field[world.index(cx, ny)] === UNREACHABLE) continue;
+      }
+      best = j;
+      bestDist = field[j];
+    }
+  }
+  return best;
+}

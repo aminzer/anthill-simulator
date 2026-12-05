@@ -50,7 +50,17 @@
                 Осмотр
               </button>
               <button type="button" data-tool="food" title="Щелчок по земле бросает еду (E)">Еда</button>
+              <button type="button" data-tool="rock" title="Щелчок по земле кладёт камень, который муравьям придётся обходить (R)">
+                Камень
+              </button>
+              <button type="button" data-tool="clear" title="Щелчок по камню убирает его (X)">Убрать камень</button>
             </div>
+          </div>
+
+          <div class="group">
+            <span class="label">Событие</span>
+            <button id="btn-rain" type="button" title="Вызвать дождь прямо сейчас">Дождь</button>
+            <button id="btn-spider" type="button" title="Позвать паука">Паук</button>
           </div>
 
           <div class="group">
@@ -62,7 +72,24 @@
             <button id="btn-random" type="button" title="Построить мир по случайному ключу генерации">Случайный</button>
           </div>
 
+          <div class="menu">
+            <button id="btn-save-menu" type="button" aria-haspopup="true" aria-expanded="false" title="Сохранить мир или вернуться к сохранённому">
+              Сохранение
+            </button>
+            <div class="popover" id="save-menu" role="menu" hidden>
+              <button id="btn-save-browser" type="button" role="menuitem">Сохранить в браузере</button>
+              <button id="btn-load-browser" type="button" role="menuitem">
+                Загрузить из браузера<small id="save-slot"></small>
+              </button>
+              <hr />
+              <button id="btn-save-file" type="button" role="menuitem">Скачать файл сохранения</button>
+              <button id="btn-load-file" type="button" role="menuitem">Открыть файл сохранения…</button>
+              <input id="save-file" type="file" accept=".json,application/json" hidden />
+            </div>
+          </div>
+
           <button id="btn-fit" type="button" title="Показать всю карту (F)">Вся карта</button>
+          <button id="btn-charts" type="button" title="Как менялись население и запасы еды (C)">Графики</button>
           <button id="btn-guide" type="button" title="Как всё устроено и как это бывает в природе (G)">
             Справочник
           </button>
@@ -105,6 +132,10 @@
 
       <aside class="guide" id="guide" aria-label="Справочник" hidden></aside>
 
+      <aside class="charts" id="charts" aria-label="Графики" hidden></aside>
+
+      <div class="toast" id="toast" role="status" hidden></div>
+
       <div class="hud" aria-live="off">
         <span id="hud-clock"></span>
         <span id="hud-sky"></span>
@@ -114,7 +145,7 @@
         <span id="hud-cell"></span>
       </div>
 
-      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · щелчок по муравью — осмотр · Tab — сменить слой · G — справочник</div>
+      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · щелчок по муравью — осмотр · Tab — сменить слой · G — справочник · C — графики</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

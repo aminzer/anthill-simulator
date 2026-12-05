@@ -7,15 +7,18 @@ import { BroodStage } from './sim/colony';
 import { describeMovement, pick, stillThere, type Movement, type Selection } from './sim/inspect';
 import { QUEEN_MAX_ENERGY, SPIDER_HEALTH } from './sim/params';
 import { parseSeed, randomSeed } from './sim/rng';
-import { Simulation } from './sim/simulation';
+import { loadSimulation, SaveError, saveSimulation } from './sim/save';
+import { clockOf, dayOf, Simulation } from './sim/simulation';
 import { spawnSpider } from './sim/spiders';
 import { FixedStepper } from './sim/stepper';
 import { Cell, CELL_INFO, Layer, type Point } from './sim/world';
+import { Charts } from './ui/charts';
 import { Controls, type Tool } from './ui/controls';
 import { count, n } from './ui/format';
 import { Guide } from './ui/guide';
 import { attachInput } from './ui/input';
 import { Inspector } from './ui/inspector';
+import { download, readFile, readSlot, slotInfo, writeSlot } from './ui/storage';
 
 /** Longest stretch of real time one frame may account for, e.g. after the tab was in the background. */
 const MAX_FRAME_MS = 250;
@@ -26,6 +29,8 @@ const CARD_INTERVAL_MS = 150;
 const PICK_RADIUS_PX = 14;
 /** Share of the remaining distance the camera covers each frame while following. */
 const FOLLOW_EASING = 0.16;
+/** No more spiders than this at once, however often the user calls for one. */
+const MAX_SPIDERS = 3;
 /** The address-bar parameter that carries the world's seed, so a link reopens the same world. */
 const SEED_PARAM = 'generation-key';
 
@@ -51,6 +56,13 @@ const controls = new Controls({
   togglePause,
   setTool,
   toggleGuide: () => guide.toggle(),
+  toggleCharts: () => charts.toggle(),
+  makeRain,
+  callSpider,
+  saveToBrowser,
+  loadFromBrowser,
+  saveToFile,
+  loadFromFile,
   setSpeed,
   setLayer: (next) => setLayer(next),
   toggleFoodTrail,
@@ -61,6 +73,11 @@ const controls = new Controls({
 });
 
 const guide = new Guide(document.getElementById('guide') as HTMLElement, (open) => controls.setGuideOpen(open));
+
+const charts = new Charts(document.getElementById('charts') as HTMLElement, (open) => {
+  controls.setChartsOpen(open);
+  if (open) charts.update(sim.history);
+});
 
 const inspector = new Inspector(document.getElementById('inspector') as HTMLElement, {
   close: () => select(null),
@@ -75,8 +92,10 @@ const updateHeldKeys = attachInput(canvas, camera, {
   setSpeed,
   setTool,
   toggleGuide: () => guide.toggle(),
+  toggleCharts: () => charts.toggle(),
   dismiss: () => {
-    // Escape closes the guide first, then lets go of the selection.
+    // Escape closes one thing at a time: a menu, the guide, then the selection.
+    if (controls.closeSaveMenu()) return;
     if (guide.isOpen) guide.close();
     else select(null);
   },
@@ -89,12 +108,21 @@ const updateHeldKeys = attachInput(canvas, camera, {
   toggleFoodTrail,
   toggleHomeTrail,
   click: (point) => {
-    if (tool === 'food') {
-      // Feeding only makes sense on the surface, on ground ants can reach.
-      if (layer === Layer.Surface) sim.dropFood(Math.floor(point.x), Math.floor(point.y));
+    if (tool === 'inspect') {
+      select(pick(sim, layer, point.x, point.y, Math.max(0.9, PICK_RADIUS_PX / camera.zoom)));
       return;
     }
-    select(pick(sim, layer, point.x, point.y, Math.max(0.9, PICK_RADIUS_PX / camera.zoom)));
+    // Everything else changes the ground, and only the surface is the user's to change.
+    if (layer !== Layer.Surface) {
+      controls.toast('Этот инструмент работает только на поверхности');
+      return;
+    }
+    const x = Math.floor(point.x);
+    const y = Math.floor(point.y);
+    if (tool === 'food') sim.dropFood(x, y);
+    else if (tool === 'rock') {
+      if (sim.placeRocks(x, y) === 0) controls.toast('Здесь камень положить нельзя');
+    } else if (sim.clearRocks(x, y) === 0) controls.toast('Здесь нет камня');
   },
   hover: (cell) => {
     hover = cell;
@@ -123,7 +151,61 @@ function setLayer(next: Layer, byUser = true): void {
 function setTool(next: Tool): void {
   tool = next;
   controls.setTool(tool);
-  canvas.classList.toggle('tool-food', tool === 'food');
+  for (const name of ['food', 'rock', 'clear'] as const) canvas.classList.toggle(`tool-${name}`, tool === name);
+}
+
+function makeRain(): void {
+  controls.toast(sim.startRain() ? 'Начинается дождь' : 'Дождь уже идёт');
+}
+
+function callSpider(): void {
+  if (sim.env.shelter) controls.toast('Ночью и в дождь пауки не охотятся');
+  else if (sim.spiders.length >= MAX_SPIDERS) controls.toast('Пауков уже достаточно');
+  else controls.toast(spawnSpider(sim) ? 'К муравейнику идёт паук' : 'Пауку негде появиться');
+}
+
+/** "день 3, 14:20" for a moment of the run. */
+function when(tick: number): string {
+  return `день ${dayOf(tick)}, ${clockOf(tick)}`;
+}
+
+function showSaveSlot(): void {
+  const info = slotInfo();
+  controls.setSaveSlot(info ? `ключ ${info.seed} · ${when(info.tick)}` : null);
+}
+
+function saveToBrowser(): void {
+  try {
+    writeSlot(saveSimulation(sim));
+    controls.toast(`Сохранено в браузере: ${when(sim.tick)}`);
+  } catch {
+    controls.toast('Не удалось сохранить: браузер не даёт места для хранения');
+  }
+  showSaveSlot();
+}
+
+function loadFromBrowser(): void {
+  restore(readSlot());
+}
+
+function saveToFile(): void {
+  download(saveSimulation(sim), `muraveynik-${sim.seed}-den-${sim.day}.json`);
+  controls.toast('Файл сохранения скачан');
+}
+
+function loadFromFile(file: File): void {
+  readFile(file).then(restore, () => controls.toast('Не удалось открыть: это не файл сохранения'));
+}
+
+/** Replaces the running world with a saved one, if the data really is a save. */
+function restore(data: unknown): void {
+  try {
+    adopt(loadSimulation(data));
+    controls.toast(`Загружено: ${when(sim.tick)}`);
+  } catch (error) {
+    if (!(error instanceof SaveError)) throw error;
+    controls.toast('Не удалось загрузить: это не сохранение муравейника или оно повреждено');
+  }
 }
 
 function setFollow(on: boolean): void {
@@ -208,8 +290,15 @@ function showColony(): void {
 }
 
 function newWorld(seed: number): void {
-  sim = new Simulation(seed);
+  adopt(new Simulation(seed));
+}
+
+/** Makes a simulation the one on screen. */
+function adopt(next: Simulation): void {
+  sim = next;
   select(null);
+  charts.reset();
+  charts.update(sim.history);
   stepper.reset();
   renderer.setWorld(sim.world);
   controls.setSeed(sim.seed);
@@ -313,6 +402,7 @@ function frame(now: number): void {
     hudFrames = 0;
     hudTicks = 0;
     showColony();
+    charts.update(sim.history);
   }
   controls.setClock(sim.day, sim.clock, sim.tick);
 
@@ -326,6 +416,8 @@ controls.setSpeed(speedIndex);
 controls.setLayer(layer);
 controls.setTrails(showFoodTrail, showHomeTrail);
 controls.setGuideOpen(false);
+controls.setChartsOpen(false);
+showSaveSlot();
 setTool(tool);
 showColony();
 requestAnimationFrame(frame);
@@ -340,6 +432,7 @@ if (import.meta.env.DEV) {
       camera,
       renderer,
       guide,
+      charts,
       select,
       get selection() {
         return selection;

@@ -2,13 +2,23 @@ import { SPEEDS } from '../config';
 import type { Layer } from '../sim/world';
 import { count, n } from './format';
 
-/** What a click on the map does: look at a creature, or drop food. */
-export type Tool = 'inspect' | 'food';
+/** What a click on the map does: look at a creature, drop food, put down a boulder or take one away. */
+export type Tool = 'inspect' | 'food' | 'rock' | 'clear';
+
+/** How long a message stays on screen. */
+const TOAST_MS = 3200;
 
 export interface ControlHandlers {
   togglePause(): void;
   setTool(tool: Tool): void;
   toggleGuide(): void;
+  toggleCharts(): void;
+  makeRain(): void;
+  callSpider(): void;
+  saveToBrowser(): void;
+  loadFromBrowser(): void;
+  saveToFile(): void;
+  loadFromFile(file: File): void;
   setSpeed(index: number): void;
   setLayer(layer: Layer): void;
   toggleFoodTrail(): void;
@@ -64,6 +74,13 @@ export class Controls {
   private readonly layerButtons: HTMLButtonElement[];
   private readonly toolButtons: HTMLButtonElement[];
   private readonly guideButton = el<HTMLButtonElement>('btn-guide');
+  private readonly chartsButton = el<HTMLButtonElement>('btn-charts');
+  private readonly saveMenuButton = el<HTMLButtonElement>('btn-save-menu');
+  private readonly saveMenu = el('save-menu');
+  private readonly loadBrowserButton = el<HTMLButtonElement>('btn-load-browser');
+  private readonly saveSlot = el('save-slot');
+  private readonly toastBox = el('toast');
+  private toastTimer = 0;
   private readonly foodTrailButton = el<HTMLButtonElement>('btn-food-trail');
   private readonly homeTrailButton = el<HTMLButtonElement>('btn-home-trail');
   private readonly seedInput = el<HTMLInputElement>('seed');
@@ -112,6 +129,34 @@ export class Controls {
       button.addEventListener('click', () => handlers.setTool(button.dataset.tool as Tool));
     }
     this.guideButton.addEventListener('click', () => handlers.toggleGuide());
+    this.chartsButton.addEventListener('click', () => handlers.toggleCharts());
+    el('btn-rain').addEventListener('click', () => handlers.makeRain());
+    el('btn-spider').addEventListener('click', () => handlers.callSpider());
+
+    // The save menu opens under its button and closes on a choice, a click elsewhere or Escape.
+    this.saveMenuButton.addEventListener('click', () => this.setSaveMenuOpen(this.saveMenu.hasAttribute('hidden')));
+    document.addEventListener('pointerdown', (event) => {
+      const target = event.target;
+      if (this.saveMenu.hidden || !(target instanceof Node)) return;
+      if (!this.saveMenu.contains(target) && !this.saveMenuButton.contains(target)) this.setSaveMenuOpen(false);
+    });
+    const choose = (id: string, action: () => void): void => {
+      el(id).addEventListener('click', () => {
+        this.setSaveMenuOpen(false);
+        action();
+      });
+    };
+    const fileInput = el<HTMLInputElement>('save-file');
+    choose('btn-save-browser', () => handlers.saveToBrowser());
+    choose('btn-load-browser', () => handlers.loadFromBrowser());
+    choose('btn-save-file', () => handlers.saveToFile());
+    choose('btn-load-file', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      // Cleared so that picking the same file again still counts as a change.
+      fileInput.value = '';
+      if (file) handlers.loadFromFile(file);
+    });
 
     this.foodTrailButton.addEventListener('click', () => handlers.toggleFoodTrail());
     this.homeTrailButton.addEventListener('click', () => handlers.toggleHomeTrail());
@@ -158,6 +203,38 @@ export class Controls {
 
   setGuideOpen(open: boolean): void {
     this.guideButton.setAttribute('aria-pressed', String(open));
+  }
+
+  setChartsOpen(open: boolean): void {
+    this.chartsButton.setAttribute('aria-pressed', String(open));
+  }
+
+  /** Closes the save menu if it is open. Returns whether it was. */
+  closeSaveMenu(): boolean {
+    if (this.saveMenu.hidden) return false;
+    this.setSaveMenuOpen(false);
+    return true;
+  }
+
+  private setSaveMenuOpen(open: boolean): void {
+    this.saveMenu.hidden = !open;
+    this.saveMenuButton.setAttribute('aria-expanded', String(open));
+  }
+
+  /** Says what the browser is keeping, e.g. "день 3, 14:20"; null when it keeps nothing. */
+  setSaveSlot(summary: string | null): void {
+    this.loadBrowserButton.disabled = summary === null;
+    setText(this.saveSlot, summary ?? 'пока ничего не сохранено');
+  }
+
+  /** Shows a short message for a few seconds. */
+  toast(text: string): void {
+    this.toastBox.textContent = text;
+    this.toastBox.hidden = false;
+    window.clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => {
+      this.toastBox.hidden = true;
+    }, TOAST_MS);
   }
 
   setTrails(food: boolean, home: boolean): void {

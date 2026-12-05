@@ -65,6 +65,9 @@ body {
 }
 
 .bar {
+  /* Above the colony panel, so a menu that drops out of the toolbar is not hidden behind it. */
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -168,6 +171,8 @@ input:focus-visible {
 }
 
 #btn-pause[aria-pressed='true'],
+#btn-charts[aria-pressed='true'],
+#btn-save-menu[aria-expanded='true'],
 #btn-guide[aria-pressed='true'] {
   background: var(--accent);
   color: var(--accent-text);
@@ -479,6 +484,235 @@ input:focus-visible {
 
 #view.tool-food {
   cursor: copy;
+}
+
+#view.tool-rock,
+#view.tool-clear {
+  cursor: crosshair;
+}
+
+/* A button with a small menu that drops down under it. */
+.menu {
+  position: relative;
+}
+
+.popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 250px;
+  padding: 6px;
+  background: rgba(24, 20, 17, 0.98);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+.popover button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 9px;
+  background: transparent;
+  text-align: left;
+}
+
+.popover button:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+.popover button:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.popover small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.popover small:empty {
+  display: none;
+}
+
+.popover hr {
+  width: 100%;
+  margin: 3px 0;
+  border: 0;
+  border-top: 1px solid var(--panel-border);
+}
+
+/* The charts: a panel over the bottom-left corner of the map, above the status line. */
+.charts {
+  --surface: #1c1814;
+  position: absolute;
+  left: 12px;
+  bottom: 56px;
+  z-index: 4;
+  /* Leaves the colony panel on the right uncovered where there is room for both. */
+  width: min(540px, max(340px, calc(100% - 312px)));
+  max-width: calc(100% - 24px);
+  padding: 8px 12px 10px;
+  background: rgba(28, 24, 20, 0.96);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.45);
+}
+
+.charts header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.charts h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.plot + .plot {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.plot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+}
+
+.plot h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.legend li,
+.tip div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* A short stroke in the colour of a line: what ties a name to its line. */
+.legend i,
+.tip i {
+  flex: none;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.legend b,
+.tip b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.plot-frame {
+  position: relative;
+}
+
+.plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.plot .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* The ring in the colour of the panel keeps a dot readable where it sits on a line. */
+.plot .dot {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.plot .rule {
+  stroke: rgba(255, 240, 210, 0.09);
+  stroke-width: 1;
+}
+
+.plot .baseline {
+  stroke: rgba(255, 240, 210, 0.26);
+  stroke-width: 1;
+}
+
+.plot .crosshair {
+  stroke: rgba(255, 240, 210, 0.45);
+  stroke-width: 1;
+}
+
+.plot .tick {
+  fill: var(--text-dim);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tip {
+  position: absolute;
+  top: 4px;
+  z-index: 1;
+  padding: 6px 9px;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--text-dim);
+  background: rgba(14, 12, 10, 0.96);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.tip b {
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+.tip-when {
+  margin-bottom: 3px;
+  color: var(--text);
+}
+
+/* A short message that confirms what just happened and then goes away. */
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  z-index: 7;
+  max-width: calc(100% - 24px);
+  padding: 8px 14px;
+  transform: translateX(-50%);
+  background: rgba(14, 12, 10, 0.94);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 
 @media (max-width: 760px) {
