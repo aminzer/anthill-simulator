@@ -129,6 +129,13 @@ export class Nest {
     return -1;
   }
 
+  /** Gives up a claim without digging, so another ant can take the cell. */
+  release(cell: number): void {
+    if (cell < 0 || !this.claimed[cell]) return;
+    this.claimed[cell] = 0;
+    this.revision++;
+  }
+
   /** Opens a claimed cell: the soil becomes the tunnel or chamber it was planned as. */
   finishDig(cell: number): void {
     const type = this.planned[cell] as Cell;
@@ -145,14 +152,24 @@ export class Nest {
     this.revision++;
   }
 
-  /** A finished chamber picked at random, larger ones more often. Returns its id, or -1 if there is none. */
+  /** The founding chamber, where the queen lives and the brood is raised. */
+  get nursery(): Chamber | undefined {
+    return this.chambers[0];
+  }
+
+  /**
+   * A finished chamber picked at random, larger ones more often. The nursery is left
+   * out as soon as there is any other chamber to use. Returns its id, or -1 if there is none.
+   */
   randomChamber(rng: Rng): number {
     let total = 0;
-    for (const chamber of this.chambers) if (chamber.remaining === 0) total += chamber.cells.length;
-    if (total === 0) return -1;
+    for (const chamber of this.chambers) {
+      if (chamber.remaining === 0 && chamber.id !== 0) total += chamber.cells.length;
+    }
+    if (total === 0) return this.chambers.length > 0 ? 0 : -1;
     let pick = rng.int(total);
     for (const chamber of this.chambers) {
-      if (chamber.remaining > 0) continue;
+      if (chamber.remaining > 0 || chamber.id === 0) continue;
       pick -= chamber.cells.length;
       if (pick < 0) return chamber.id;
     }

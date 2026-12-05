@@ -47,18 +47,27 @@ body {
   cursor: grabbing;
 }
 
-.bar {
+/* The toolbar and the colony panel share the top edge; the toolbar wraps to make room. */
+.top {
   position: absolute;
   top: 12px;
   left: 12px;
   right: 12px;
   display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.bar {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  width: fit-content;
-  max-width: calc(100% - 24px);
+  min-width: 0;
   padding: 8px 12px;
+  pointer-events: auto;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
@@ -128,7 +137,7 @@ input:focus-visible {
 }
 
 #btn-pause {
-  min-width: 68px;
+  min-width: 106px;
 }
 
 #btn-pause[aria-pressed='true'] {
@@ -163,6 +172,7 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   color: var(--text-dim);
+  white-space: nowrap;
 }
 
 .seed input {
@@ -173,6 +183,95 @@ input:focus-visible {
   border: 1px solid var(--panel-border);
   border-radius: 6px;
   font-variant-numeric: tabular-nums;
+}
+
+.panel {
+  flex: none;
+  width: 264px;
+  padding: 10px 12px 12px;
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  backdrop-filter: blur(6px);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+
+.panel dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 12px;
+  margin: 0;
+}
+
+.panel dt {
+  color: var(--text-dim);
+}
+
+.panel dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.panel b {
+  font-weight: 600;
+}
+
+.panel small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+.panel small:empty {
+  display: none;
+}
+
+.meter {
+  display: block;
+  height: 4px;
+  margin: 4px 0 3px;
+  background: rgba(255, 240, 210, 0.12);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+.meter i.low {
+  background: #d9634a;
+}
+
+.alert {
+  margin: 0 0 9px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #ffd9cf;
+  background: rgba(200, 70, 50, 0.22);
+  border: 1px solid rgba(230, 110, 90, 0.4);
+  border-radius: 6px;
+}
+
+@media (max-width: 760px) {
+  .panel {
+    display: none;
+  }
 }
 
 .hud,

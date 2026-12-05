@@ -9,6 +9,8 @@ export class FoodMap {
   readonly amounts: Uint8Array;
   /** Units currently on the map. */
   total = 0;
+  /** Bumped whenever a cell gains its first unit or loses its last, i.e. when the set of cells holding food changes. */
+  occupancy = 0;
 
   constructor(width: number, height: number) {
     this.width = width;
@@ -26,6 +28,7 @@ export class FoodMap {
     if (x < 0 || y < 0 || x >= this.width || y >= this.height) return 0;
     const i = y * this.width + x;
     const added = Math.min(units, MAX_PER_CELL - this.amounts[i]);
+    if (added > 0 && this.amounts[i] === 0) this.occupancy++;
     this.amounts[i] += added;
     this.total += added;
     return added;
@@ -42,7 +45,19 @@ export class FoodMap {
     if (i < 0) return false;
     this.amounts[i]--;
     this.total--;
+    if (this.amounts[i] === 0) this.occupancy++;
     return true;
+  }
+
+  /** Removes one unit from every cell that holds any. */
+  decay(): void {
+    const amounts = this.amounts;
+    for (let i = 0; i < amounts.length; i++) {
+      if (amounts[i] === 0) continue;
+      amounts[i]--;
+      this.total--;
+      if (amounts[i] === 0) this.occupancy++;
+    }
   }
 
   private findNear(x: number, y: number): number {

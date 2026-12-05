@@ -1,15 +1,22 @@
 import { AntState, Cargo, type Ant } from '../sim/ant';
+import { BroodStage, type Queen } from '../sim/colony';
+import { LARVA_TICKS } from '../sim/params';
 import type { Simulation } from '../sim/simulation';
 import { CELL_INFO, Layer, type Cell, type Point, type World } from '../sim/world';
 import type { Camera } from './camera';
 import {
   ANT_COLOR,
   BACKGROUND,
+  BROOD_COLOR,
+  BROOD_OUTLINE,
+  DEAD_COLOR,
   FOOD_COLOR,
   FOOD_TRAIL_COLOR,
   HOME_TRAIL_COLOR,
   PALETTE,
   PLAN_COLOR,
+  QUEEN_COLOR,
+  QUEEN_RING,
   SOIL_COLOR,
 } from './palette';
 
@@ -32,6 +39,11 @@ const GRID_MIN_ZOOM = 14;
 /** From this zoom on, ants are drawn with a body, legs and antennae instead of a dash. */
 const DETAIL_MIN_ZOOM = 9;
 const TRAIL_VISIBLE_ABOVE = 0.008;
+/** From this zoom on, brood get a thin outline so they stand out from the chamber floor. */
+const BROOD_OUTLINE_MIN_ZOOM = 6;
+const BROOD_STAGES = [BroodStage.Egg, BroodStage.Larva, BroodStage.Pupa] as const;
+/** The queen is drawn this many times the size of a worker. */
+const QUEEN_SCALE = 1.9;
 
 /**
  * Draws the world to the canvas. Each layer's terrain is baked once into a
@@ -107,7 +119,11 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
     ctx.strokeRect(0, 0, world.width, world.height);
 
+    // Brood lie on the floor under the workers; the queen goes on top so the crowd never hides her.
+    if (layer === Layer.Underground) this.drawBrood(camera, scene, px);
     this.drawAnts(camera, scene, px);
+    const queen = scene.sim.colony.queen;
+    if (queen && layer === Layer.Underground) this.drawQueen(camera, queen, px);
     this.drawEntranceMarkers(camera, world, layer, px);
 
     if (hover && camera.zoom >= 5 && world.inBounds(hover.x, hover.y)) {
@@ -185,6 +201,95 @@ export class Renderer {
     }
 
     get2d(this.overlay).putImageData(image, 0, 0);
+  }
+
+  /** Eggs, larvae and pupae lying on the nursery floor, one batch per stage. */
+  private drawBrood(camera: Camera, scene: Scene, px: number): void {
+    const { ctx } = this;
+    const brood = scene.sim.colony.brood;
+    if (brood.length === 0) return;
+    const outlined = camera.zoom >= BROOD_OUTLINE_MIN_ZOOM;
+    // Zoomed out, nothing gets smaller than about two pixels across.
+    const smallest = 0.9 * px;
+
+    for (const stage of BROOD_STAGES) {
+      ctx.beginPath();
+      for (const item of brood) {
+        if (item.stage !== stage) continue;
+        let long = 0.2;
+        let wide = 0.14;
+        if (stage === BroodStage.Larva) {
+          // Larvae fatten up as they are fed.
+          const grown = item.growth / LARVA_TICKS;
+          long = 0.24 + 0.2 * grown;
+          wide = 0.15 + 0.1 * grown;
+        } else if (stage === BroodStage.Pupa) {
+          long = 0.44;
+          wide = 0.25;
+        }
+        long = Math.max(long, smallest);
+        wide = Math.max(wide, smallest * 0.8);
+        // Each lies at its own angle, fixed by where it was laid.
+        const tilt = (item.x * 12.9898 + item.y * 78.233) % Math.PI;
+        ctx.moveTo(item.x + Math.cos(tilt) * long, item.y + Math.sin(tilt) * long);
+        ctx.ellipse(item.x, item.y, long, wide, tilt, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = BROOD_COLOR[stage];
+      ctx.fill();
+      if (outlined) {
+        ctx.lineWidth = Math.max(0.04, 0.6 * px);
+        ctx.strokeStyle = BROOD_OUTLINE;
+        ctx.stroke();
+      }
+    }
+  }
+
+  /** The queen: a worker's shape, much bigger and with a swollen abdomen. */
+  private drawQueen(camera: Camera, queen: Queen, px: number): void {
+    const { ctx } = this;
+    const color = queen.alive ? QUEEN_COLOR : DEAD_COLOR;
+
+    // Zoomed out she is only a few pixels long, so a ring helps to find her.
+    if (camera.zoom < DETAIL_MIN_ZOOM) {
+      ctx.beginPath();
+      ctx.arc(queen.x, queen.y, 1.9, 0, Math.PI * 2);
+      ctx.lineWidth = 1.2 * px;
+      ctx.strokeStyle = queen.alive ? QUEEN_RING : DEAD_COLOR;
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(queen.x, queen.y);
+    ctx.rotate(queen.heading);
+    ctx.scale(QUEEN_SCALE, QUEEN_SCALE);
+
+    ctx.beginPath();
+    for (let leg = 0; leg < 3; leg++) {
+      const root = 0.02 + leg * 0.15;
+      const reach = (leg - 1) * 0.26;
+      ctx.moveTo(root, 0);
+      ctx.lineTo(root + reach, -0.5);
+      ctx.moveTo(root, 0);
+      ctx.lineTo(root + reach, 0.5);
+    }
+    ctx.moveTo(0.68, -0.05);
+    ctx.lineTo(0.96, -0.22);
+    ctx.moveTo(0.68, 0.05);
+    ctx.lineTo(0.96, 0.22);
+    ctx.lineWidth = 0.07;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(-0.5, 0, 0.56, 0.34, 0, 0, Math.PI * 2);
+    ctx.moveTo(0.43, 0);
+    ctx.ellipse(0.17, 0, 0.26, 0.18, 0, 0, Math.PI * 2);
+    ctx.moveTo(0.76, 0);
+    ctx.ellipse(0.58, 0, 0.18, 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
   }
 
   private drawAnts(camera: Camera, scene: Scene, px: number): void {

@@ -37,6 +37,14 @@ export const PALETTE: Record<Layer, Swatch[]> = {
 export const BACKGROUND = '#12100e';
 
 export const ANT_COLOR = '#1b120b';
+export const QUEEN_COLOR = '#5a2413';
+/** Ring that marks the queen when the view is zoomed out. */
+export const QUEEN_RING = 'rgba(255, 214, 120, 0.85)';
+/** A dead queen. */
+export const DEAD_COLOR = '#8a8178';
+/** Eggs, larvae and pupae, indexed by BroodStage. */
+export const BROOD_COLOR = ['#fbf7ec', '#f1dfa4', '#d9bf93'] as const;
+export const BROOD_OUTLINE = 'rgba(70, 44, 22, 0.75)';
 export const FOOD_COLOR = [228, 68, 52] as const;
 /** A pellet of excavated soil being carried out. */
 export const SOIL_COLOR = [214, 170, 110] as const;

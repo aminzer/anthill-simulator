@@ -1,11 +1,14 @@
 import { AntState, Cargo, type Ant } from './ant';
 import { downhill, UNREACHABLE } from './flowfield';
 import {
+  ANT_MAX_ENERGY,
   ANT_SPEED,
   DIG_TICKS,
+  ENERGY_PER_FOOD,
   FOOD_TRAIL_FADE,
   GIVE_UP_AFTER,
   HOME_TRAIL_FADE,
+  HUNGRY_BELOW,
   LOST_AFTER,
   MAX_DIGGER_SHARE,
   MOUND_GROWTH,
@@ -14,8 +17,10 @@ import {
   SENSE_ANGLE,
   SENSE_DISTANCE,
   SIGNAL_FLOOR,
+  STARVING_BELOW,
   TURN_RATE,
   WANDER,
+  YOUNG_AGE,
 } from './params';
 import type { PheromoneField } from './pheromones';
 import type { Simulation } from './simulation';
@@ -25,6 +30,8 @@ import { Cell, CELL_INFO, Layer } from './world';
 const BLOCKED = -1;
 /** Added to a sensor reading when food itself is in reach, so it always beats a trail. */
 const FOOD_IN_SIGHT = 100;
+/** How close an ant must get to the queen or a larva to hand over a meal. */
+const FEED_REACH = 0.8;
 
 /** Advances one ant by one tick. */
 export function updateAnt(ant: Ant, sim: Simulation): void {
@@ -61,6 +68,15 @@ export function updateAnt(ant: Ant, sim: Simulation): void {
     case AntState.Dumping:
       dump(ant, sim);
       break;
+    case AntState.Eating:
+      goEat(ant, sim);
+      break;
+    case AntState.Fetching:
+      fetchMeal(ant, sim);
+      break;
+    case AntState.Feeding:
+      feed(ant, sim);
+      break;
   }
 }
 
@@ -80,11 +96,42 @@ function startDigging(ant: Ant, sim: Simulation): void {
   sim.colony.census[AntState.ToDig]++;
 }
 
+/**
+ * Gives the ant whatever most needs doing inside the nest: eat if it is hungry,
+ * else feed the queen and larvae, else dig. Returns false if none of that is called for.
+ */
+function takeNestJob(ant: Ant, sim: Simulation): boolean {
+  const { colony, stores } = sim;
+  if (stores.total > 0) {
+    if (ant.energy < HUNGRY_BELOW) {
+      ant.state = AntState.Eating;
+      return true;
+    }
+    if (colony.hungryMouths > colony.census[AntState.Fetching]) {
+      ant.state = AntState.Fetching;
+      colony.census[AntState.Fetching]++;
+      return true;
+    }
+  }
+  if (wantsDigger(sim)) {
+    startDigging(ant, sim);
+    return true;
+  }
+  return false;
+}
+
+function eatOne(ant: Ant): void {
+  ant.energy = Math.min(ANT_MAX_ENERGY, ant.energy + ENERGY_PER_FOOD);
+}
+
 // --- In the nest -----------------------------------------------------------
 
 function rest(ant: Ant, sim: Simulation): void {
   if (--ant.timer <= 0) {
-    if (wantsDigger(sim)) startDigging(ant, sim);
+    if (takeNestJob(ant, sim)) return;
+    // Nothing to do indoors. The young wait for work; older ants go out to forage,
+    // and so does anyone hungry enough once the stores are bare.
+    if (ant.age < YOUNG_AGE && ant.energy >= HUNGRY_BELOW) ant.timer = 60 + sim.rng.int(180);
     else ant.state = AntState.Leaving;
     return;
   }
@@ -101,10 +148,7 @@ function store(ant: Ant, sim: Simulation): void {
 function unload(ant: Ant, sim: Simulation): void {
   shuffle(ant, sim, ANT_SPEED * 0.6, true);
   if (--ant.timer > 0) return;
-  if (ant.cargo === Cargo.Food) {
-    sim.colony.foodStored++;
-    sim.stores.add(Math.floor(ant.x), Math.floor(ant.y), 1);
-  }
+  if (ant.cargo === Cargo.Food) sim.stores.add(Math.floor(ant.x), Math.floor(ant.y), 1);
   ant.cargo = Cargo.None;
   ant.state = AntState.Resting;
   ant.timer = 30 + sim.rng.int(120);
@@ -121,12 +165,84 @@ function emerge(ant: Ant, sim: Simulation): void {
 /** Goes down the entrance the ant is standing on and decides what to do inside. */
 function enterNest(ant: Ant, sim: Simulation): void {
   ant.place(Math.floor(ant.x) + 0.5, Math.floor(ant.y) + 0.5, Layer.Underground);
-  if (ant.cargo === Cargo.None && wantsDigger(sim)) {
-    startDigging(ant, sim);
-    return;
-  }
+  if (ant.cargo === Cargo.Food) sim.colony.stats.foodDelivered++;
+  else if (takeNestJob(ant, sim)) return;
+  // Carry the load to a store chamber, or with nothing to do, walk to one and rest.
   ant.chamber = sim.nest.randomChamber(sim.rng);
   ant.state = AntState.Storing;
+}
+
+// --- Eating and feeding ----------------------------------------------------
+
+function goEat(ant: Ant, sim: Simulation): void {
+  const field = sim.fields.toStores;
+  const cx = Math.floor(ant.x);
+  const cy = Math.floor(ant.y);
+  if (field[sim.world.index(cx, cy)] === UNREACHABLE) {
+    // The stores are empty: go out and eat at the source.
+    ant.state = AntState.Leaving;
+    return;
+  }
+  if (!follow(ant, sim, field)) return;
+  if (!sim.stores.takeNear(cx, cy)) return; // Just emptied; the field catches up next tick.
+  eatOne(ant);
+  ant.state = AntState.Resting;
+  ant.timer = 20 + sim.rng.int(40);
+}
+
+/** Walks to the stores and picks up one unit for whoever is hungry. */
+function fetchMeal(ant: Ant, sim: Simulation): void {
+  const field = sim.fields.toStores;
+  const cx = Math.floor(ant.x);
+  const cy = Math.floor(ant.y);
+  if (field[sim.world.index(cx, cy)] === UNREACHABLE) {
+    ant.state = AntState.Resting;
+    ant.timer = 30 + sim.rng.int(60);
+    return;
+  }
+  if (!follow(ant, sim, field)) return;
+  if (!sim.stores.takeNear(cx, cy)) return;
+  ant.cargo = Cargo.Food;
+  ant.mouth = sim.colony.claimHungryMouth();
+  ant.state = AntState.Feeding;
+}
+
+/** Carries the meal to the nursery and hands it to the queen or a larva. */
+function feed(ant: Ant, sim: Simulation): void {
+  let mouth = ant.mouth;
+  if (!mouth || !mouth.alive || !mouth.hungry) {
+    // Whoever it was for no longer needs it; find someone else.
+    if (mouth) mouth.reserved = false;
+    mouth = ant.mouth = sim.colony.claimHungryMouth();
+    if (!mouth) {
+      // Nobody is waiting: put the food back in the stores.
+      ant.chamber = sim.nest.randomChamber(sim.rng);
+      ant.state = AntState.Storing;
+      return;
+    }
+  }
+
+  const nursery = sim.nest.nursery;
+  const here = sim.world.index(Math.floor(ant.x), Math.floor(ant.y));
+  if (nursery && sim.nest.chamberOf[here] !== nursery.id) {
+    follow(ant, sim, nursery.field);
+    return;
+  }
+
+  const dx = mouth.x - ant.x;
+  const dy = mouth.y - ant.y;
+  if (Math.hypot(dx, dy) > FEED_REACH) {
+    ant.heading = Math.atan2(dy, dx);
+    if (!tryStep(ant, sim, ant.heading)) shuffle(ant, sim, ANT_SPEED, true);
+    return;
+  }
+
+  mouth.feed();
+  mouth.reserved = false;
+  ant.mouth = null;
+  ant.cargo = Cargo.None;
+  ant.state = AntState.Resting;
+  ant.timer = 20 + sim.rng.int(60);
 }
 
 // --- Digging ---------------------------------------------------------------
@@ -215,6 +331,11 @@ function search(ant: Ant, sim: Simulation): void {
   ant.trailAge++;
 
   if (sim.food.takeNear(cx, cy)) {
+    if (ant.energy < HUNGRY_BELOW) {
+      // A hungry forager eats the first thing it finds, then looks for a load to carry.
+      eatOne(ant);
+      return;
+    }
     ant.cargo = Cargo.Food;
     ant.state = AntState.Returning;
     ant.trailAge = 0;
@@ -224,9 +345,12 @@ function search(ant: Ant, sim: Simulation): void {
     return;
   }
 
-  if (ant.trailAge > GIVE_UP_AFTER) {
+  // Give up after a long fruitless search, or sooner if starving while there is food at home.
+  const starving = ant.energy < STARVING_BELOW && sim.stores.total > 0;
+  if (ant.trailAge > GIVE_UP_AFTER || starving) {
     ant.state = AntState.Returning;
-    ant.timer = 0;
+    // A starving ant takes the direct way home rather than following trails.
+    ant.timer = starving ? LOST_AFTER + 1 : 0;
     return;
   }
 
@@ -243,6 +367,11 @@ function goHome(ant: Ant, sim: Simulation): void {
   if (ant.cargo === Cargo.Food) {
     ant.trailAge++;
     sim.toFood.deposit(cx, cy, Math.exp(-ant.trailAge * FOOD_TRAIL_FADE));
+    // About to collapse: eat the load rather than die carrying it.
+    if (ant.energy < STARVING_BELOW / 2) {
+      eatOne(ant);
+      ant.cargo = Cargo.None;
+    }
   }
 
   // Close to the nest, or after trails have led it around for too long, the ant walks

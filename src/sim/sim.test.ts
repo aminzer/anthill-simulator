@@ -132,7 +132,7 @@ describe('FixedStepper', () => {
 
 describe('Simulation', () => {
   it('starts at 06:00 on day 1 and rolls over to day 2 at midnight', () => {
-    const sim = new Simulation(1, { width: 64, height: 64, ants: 0, piles: 0 });
+    const sim = new Simulation(1, { width: 64, height: 64, ants: 0, piles: 0, lifecycle: false });
     expect(sim.day).toBe(1);
     expect(sim.clock).toBe('06:00');
     for (let i = 0; i < TICKS_PER_DAY / 2; i++) sim.step();

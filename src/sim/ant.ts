@@ -1,3 +1,5 @@
+import type { Mouth } from './colony';
+import { ANT_MAX_ENERGY } from './params';
 import type { Layer } from './world';
 
 export const AntState = {
@@ -21,22 +23,32 @@ export const AntState = {
   Hauling: 8,
   /** On the surface, carrying soil to the edge of the mound. */
   Dumping: 9,
+  /** Walking through the nest to the food stores to eat. */
+  Eating: 10,
+  /** Walking through the nest to the food stores to pick up a meal for the queen or a larva. */
+  Fetching: 11,
+  /** Carrying a meal to the queen or a larva. */
+  Feeding: 12,
 } as const;
 export type AntState = (typeof AntState)[keyof typeof AntState];
 
 export const ANT_STATE_COUNT = Object.keys(AntState).length;
 
+/** What each state is called on screen, indexed by AntState. */
 export const ANT_STATE_NAMES: readonly string[] = [
-  'Resting',
-  'Leaving the nest',
-  'Searching',
-  'Returning',
-  'Carrying to store',
-  'Unloading',
-  'Going to dig',
-  'Digging',
-  'Hauling soil',
-  'Dumping soil',
+  'Отдыхает',
+  'Выходит из гнезда',
+  'Ищет еду',
+  'Возвращается',
+  'Несёт в кладовую',
+  'Разгружается',
+  'Идёт копать',
+  'Копает',
+  'Выносит грунт',
+  'Высыпает грунт',
+  'Идёт поесть',
+  'Берёт еду для кормления',
+  'Кормит',
 ];
 
 export const Cargo = {
@@ -69,6 +81,14 @@ export class Ant {
   /** Where the ant is taking its soil while dumping. */
   targetX = 0;
   targetY = 0;
+  /** Who the ant is bringing a meal to while feeding. */
+  mouth: Mouth | null = null;
+  /** Ticks lived. */
+  age = 0;
+  /** The age at which it dies of old age. */
+  lifespan = Infinity;
+  /** Ticks of activity left before it starves; eating tops it up. */
+  energy = ANT_MAX_ENERGY;
   /** Small sideways offset so ants in a narrow tunnel do not all walk the same line. */
   readonly lane: number;
 
@@ -91,24 +111,5 @@ export class Ant {
     this.prevX = x;
     this.prevY = y;
     this.layer = layer;
-  }
-}
-
-export class Colony {
-  readonly ants: Ant[] = [];
-  /** Units of food brought into the nest. */
-  foodStored = 0;
-  /** How many ants are in each state, indexed by AntState. Refreshed every tick. */
-  readonly census: number[] = new Array<number>(ANT_STATE_COUNT).fill(0);
-
-  /** Ants currently on excavation duty, from walking to the site to dumping the soil. */
-  get diggers(): number {
-    const c = this.census;
-    return c[AntState.ToDig] + c[AntState.Digging] + c[AntState.Hauling] + c[AntState.Dumping];
-  }
-
-  countStates(): void {
-    this.census.fill(0);
-    for (const ant of this.ants) this.census[ant.state]++;
   }
 }

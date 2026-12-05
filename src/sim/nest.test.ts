@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AntState } from './ant';
+import { AntState, Cargo } from './ant';
 import { distanceField, UNREACHABLE } from './flowfield';
 import { Nest } from './nest';
 import { wantedNestArea } from './params';
@@ -127,7 +127,7 @@ describe('Nest planning', () => {
 
 describe('nest building by the colony', () => {
   it.each(SEEDS)('seed %i: ants dig the nest out and pile the soil on the mound', (seed) => {
-    const sim = new Simulation(seed);
+    const sim = new Simulation(seed, { ants: 240, lifecycle: false });
     const areaAtStart = sim.nestArea;
     const moundAtStart = count(sim.world, Layer.Surface, Cell.Mound);
 
@@ -147,15 +147,16 @@ describe('nest building by the colony', () => {
 
     for (const cell of sim.nest.open) expect(sim.fields.toEntrance[cell]).not.toBe(UNREACHABLE);
 
-    // Food brought in is all lying in chambers.
-    expect(sim.stores.total).toBe(sim.colony.foodStored);
+    // Food brought in is all lying in chambers, apart from loads still being carried to one.
+    const inHand = sim.colony.ants.filter((ant) => ant.cargo === Cargo.Food && ant.layer === Layer.Underground).length;
+    expect(sim.stores.total + inHand).toBe(sim.colony.stats.foodDelivered);
     for (let i = 0; i < sim.stores.amounts.length; i++) {
       if (sim.stores.amounts[i] > 0) expect(sim.world.cells[Layer.Underground][i]).toBe(Cell.Chamber);
     }
   });
 
   it('stops digging once the nest is big enough', () => {
-    const sim = new Simulation(3, { ants: 40, piles: 0 });
+    const sim = new Simulation(3, { ants: 40, piles: 0, foodSpawns: false, lifecycle: false });
     const wanted = wantedNestArea(40, 0);
     for (let tick = 0; tick < 14_000; tick++) sim.step();
 

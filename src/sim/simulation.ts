@@ -1,22 +1,28 @@
 import { TICKS_PER_DAY, WORLD_HEIGHT, WORLD_WIDTH } from '../config';
-import { Ant, AntState, Colony } from './ant';
 import { updateAnt } from './behavior';
+import { Colony, Queen } from './colony';
 import { distanceField, UNREACHABLE } from './flowfield';
 import { FoodMap, placePile } from './food';
+import { removeAnt, spawnAnt, updateLifecycle } from './lifecycle';
 import { Nest } from './nest';
 import {
+  ANT_MAX_ENERGY,
   EVAPORATE_EVERY,
   FOOD_PER_CELL,
   FOOD_TRAIL_HALF_LIFE,
   HOME_TRAIL_HALF_LIFE,
+  HUNGRY_BELOW,
   INITIAL_ANTS,
   INITIAL_PILES,
+  INITIAL_STORES,
   PILE_MIN_DISTANCE,
   PILE_SPAWN_BELOW,
   PILE_SPAWN_EVERY,
   PLAN_AHEAD,
   PLAN_EVERY,
+  ROT_EVERY,
   wantedNestArea,
+  YOUNG_AGE,
 } from './params';
 import { evaporationFactor, PheromoneField } from './pheromones';
 import { Rng } from './rng';
@@ -28,19 +34,32 @@ const START_OFFSET = TICKS_PER_DAY / 4;
 const HOME_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, HOME_TRAIL_HALF_LIFE);
 const FOOD_EVAPORATION = evaporationFactor(EVAPORATE_EVERY, FOOD_TRAIL_HALF_LIFE);
 
-/** Walking-distance maps the ants navigate by. Rebuilt whenever the terrain changes. */
+/** Walking-distance maps the ants navigate by. Rebuilt whenever what they lead to changes. */
 export interface Fields {
   /** Surface: steps to the nearest nest entrance. */
   surfaceHome: Uint16Array;
   /** Underground: steps to the nearest entrance. */
   toEntrance: Uint16Array;
+  /** Underground: steps to the nearest cell holding stored food. */
+  toStores: Uint16Array;
 }
 
 export interface SimulationOptions {
   width?: number;
   height?: number;
+  /** Workers at the start. */
   ants?: number;
+  /** Food piles on the surface at the start. */
   piles?: number;
+  /** Units of food in the founding chamber at the start. */
+  stores?: number;
+  /** Whether new piles keep appearing on the surface. On by default. */
+  foodSpawns?: boolean;
+  /**
+   * Whether ants hunger, age and die, and the queen lays. On by default; turning it
+   * off gives an immortal colony of fixed size, which is useful for testing behaviour.
+   */
+  lifecycle?: boolean;
 }
 
 /**
@@ -64,12 +83,25 @@ export class Simulation {
   /** Surface scent laid by ants carrying food; it rises towards the food. */
   readonly toFood: PheromoneField;
   readonly fields: Fields;
+  readonly lifecycle: boolean;
   tick = 0;
+  private readonly foodSpawns: boolean;
   private readonly seenTopology: [number, number];
   private seenNestRevision: number;
+  private seenStores = -1;
 
   constructor(seed: number, options: SimulationOptions = {}) {
-    const { width = WORLD_WIDTH, height = WORLD_HEIGHT, ants = INITIAL_ANTS, piles = INITIAL_PILES } = options;
+    const {
+      width = WORLD_WIDTH,
+      height = WORLD_HEIGHT,
+      ants = INITIAL_ANTS,
+      piles = INITIAL_PILES,
+      foodSpawns = true,
+      lifecycle = true,
+    } = options;
+    const stores = options.stores ?? (lifecycle ? INITIAL_STORES : 0);
+    this.lifecycle = lifecycle;
+    this.foodSpawns = foodSpawns;
     this.seed = seed >>> 0;
     this.world = generateWorld({ width, height, seed: this.seed });
     this.rng = new Rng(this.seed ^ 0x5bd1e995);
@@ -83,11 +115,13 @@ export class Simulation {
     this.fields = {
       surfaceHome: distanceField(this.world, Layer.Surface, entrances),
       toEntrance: distanceField(this.world, Layer.Underground, entrances),
+      toStores: distanceField(this.world, Layer.Underground, []),
     };
     this.seenTopology = [this.world.topology[0], this.world.topology[1]];
     this.seenNestRevision = this.nest.revision;
 
     this.populate(ants);
+    this.stock(stores);
     // The first pile is close by, so the colony finds something early on.
     if (piles > 0) this.spawnPile(PILE_MIN_DISTANCE, PILE_MIN_DISTANCE + 20);
     for (let i = 1; i < piles; i++) this.spawnPile(PILE_MIN_DISTANCE);
@@ -100,15 +134,37 @@ export class Simulation {
 
     const colony = this.colony;
     colony.countStates();
+    if (this.lifecycle) updateLifecycle(this);
+
+    // Backwards, so an ant that dies can be dropped from the list mid-loop.
     const ants = colony.ants;
-    for (let i = 0; i < ants.length; i++) updateAnt(ants[i], this);
+    for (let i = ants.length - 1; i >= 0; i--) {
+      const ant = ants[i];
+      if (this.lifecycle) {
+        ant.age++;
+        ant.energy--;
+        if (ant.energy <= 0) {
+          colony.stats.starved++;
+          removeAnt(this, i);
+          continue;
+        }
+        if (ant.age >= ant.lifespan) {
+          colony.stats.diedOfAge++;
+          removeAnt(this, i);
+          continue;
+        }
+      }
+      updateAnt(ant, this);
+    }
 
     if (this.tick % EVAPORATE_EVERY === 0) {
       this.toHome.evaporate(HOME_EVAPORATION);
       this.toFood.evaporate(FOOD_EVAPORATION);
     }
 
-    if (this.tick % PILE_SPAWN_EVERY === 0 && this.food.total < PILE_SPAWN_BELOW) {
+    if (this.lifecycle && this.tick % ROT_EVERY === 0) this.food.decay();
+
+    if (this.foodSpawns && this.tick % PILE_SPAWN_EVERY === 0 && this.food.total < PILE_SPAWN_BELOW) {
       this.spawnPile(PILE_MIN_DISTANCE);
     }
 
@@ -127,7 +183,17 @@ export class Simulation {
 
   /** Open cells the colony is aiming for; see wantedNestArea. */
   get wantedNestArea(): number {
-    return wantedNestArea(this.colony.ants.length, this.colony.foodStored);
+    return wantedNestArea(this.colony.ants.length + this.colony.brood.length, this.stores.total);
+  }
+
+  /** Workers plus the queen, if she is alive. */
+  get population(): number {
+    return this.colony.ants.length + (this.colony.queen?.alive ? 1 : 0);
+  }
+
+  /** True once the queen and every worker are dead. */
+  get extinct(): boolean {
+    return this.lifecycle && this.population === 0;
   }
 
   /** Day number, starting at 1. */
@@ -157,7 +223,7 @@ export class Simulation {
     nest.plan(this.rng);
   }
 
-  /** Brings the navigation maps up to date with any terrain or plan changes since the last tick. */
+  /** Brings the navigation maps up to date with whatever changed since the last tick. */
   private refreshFields(): void {
     const world = this.world;
     const topology = world.topology;
@@ -171,6 +237,15 @@ export class Simulation {
       this.seenTopology[Layer.Underground] = topology[Layer.Underground];
       distanceField(world, Layer.Underground, this.entranceCells(), this.fields.toEntrance);
       this.nest.rebuildChamberFields();
+      this.seenStores = -1;
+    }
+
+    if (this.stores.occupancy !== this.seenStores) {
+      this.seenStores = this.stores.occupancy;
+      const amounts = this.stores.amounts;
+      const stocked: number[] = [];
+      for (const cell of this.nest.open) if (amounts[cell] > 0) stocked.push(cell);
+      distanceField(world, Layer.Underground, stocked, this.fields.toStores);
     }
 
     if (this.nest.revision !== this.seenNestRevision) {
@@ -183,25 +258,50 @@ export class Simulation {
     return this.world.entrances.map((e) => this.world.index(e.x, e.y));
   }
 
-  /** Starts the colony in its founding chamber; the ants set out a few at a time. */
+  /** Starts the colony in its founding chamber: the queen, and workers who set out a few at a time. */
   private populate(count: number): void {
-    const world = this.world;
-    const home = this.nest.chambers[0];
+    const { world, rng } = this;
+    const home = this.nest.nursery;
     if (!home) return;
+    const width = world.width;
 
-    for (let id = 0; id < count; id++) {
-      const cell = home.cells[this.rng.int(home.cells.length)];
-      const ant = new Ant(
-        id,
-        (cell % world.width) + 0.5,
-        Math.floor(cell / world.width) + 0.5,
-        this.rng.range(0, Math.PI * 2),
-        Layer.Underground,
-        AntState.Resting,
-        this.rng.range(-0.3, 0.3),
+    if (this.lifecycle) {
+      // The queen sits at the middle of the chamber.
+      let sumX = 0;
+      let sumY = 0;
+      for (const cell of home.cells) {
+        sumX += cell % width;
+        sumY += Math.floor(cell / width);
+      }
+      this.colony.queen = new Queen(
+        Math.round(sumX / home.cells.length) + 0.5,
+        Math.round(sumY / home.cells.length) + 0.5,
       );
-      ant.timer = 1 + id * 3 + this.rng.int(30);
-      this.colony.ants.push(ant);
+    }
+
+    for (let i = 0; i < count; i++) {
+      const cell = home.cells[rng.int(home.cells.length)];
+      const ant = spawnAnt(this, (cell % width) + 0.5, Math.floor(cell / width) + 0.5);
+      ant.timer = 1 + i * 3 + rng.int(30);
+      if (this.lifecycle) {
+        // A mix of ages and appetites, so the founders do not all die or eat at once.
+        ant.age = Math.floor(rng.range(YOUNG_AGE, ant.lifespan * 0.6));
+        ant.energy = rng.range(HUNGRY_BELOW * 1.2, ANT_MAX_ENERGY);
+      } else {
+        ant.age = YOUNG_AGE;
+        ant.lifespan = Infinity;
+      }
+    }
+  }
+
+  /** Spreads some starting food over the floor of the founding chamber. */
+  private stock(units: number): void {
+    const home = this.nest.nursery;
+    if (!home) return;
+    const width = this.world.width;
+    for (let left = units, guard = 0; left > 0 && guard < units * 4; guard++) {
+      const cell = home.cells[this.rng.int(home.cells.length)];
+      left -= this.stores.add(cell % width, Math.floor(cell / width), Math.min(left, 4));
     }
   }
 

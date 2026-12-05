@@ -1,49 +1,80 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Anthill Simulator</title>
+    <title>Симулятор муравейника</title>
   </head>
   <body>
     <div id="app">
-      <canvas id="view" aria-label="Anthill world"></canvas>
+      <canvas id="view" aria-label="Мир муравейника"></canvas>
 
-      <div class="bar" role="toolbar" aria-label="Simulation controls">
-        <span class="brand">Anthill</span>
+      <div class="top">
+        <div class="bar" role="toolbar" aria-label="Управление симуляцией">
+          <span class="brand">Муравейник</span>
 
-        <div class="group">
-          <button id="btn-pause" type="button" title="Pause or resume (Space)">Pause</button>
-          <div class="seg" id="speed" role="group" aria-label="Speed"></div>
-        </div>
-
-        <div class="seg" id="layer" role="group" aria-label="Layer" title="Switch layer (Tab or L)">
-          <button type="button" data-layer="0">Surface</button>
-          <button type="button" data-layer="1">Underground</button>
-        </div>
-
-        <div class="group">
-          <span class="label">Trails</span>
-          <div class="seg" role="group" aria-label="Trails">
-            <button id="btn-food-trail" type="button" title="Show the scent that leads to food (T)">
-              <i class="swatch food-trail"></i>Food
-            </button>
-            <button id="btn-home-trail" type="button" title="Show the scent that leads home (H)">
-              <i class="swatch home-trail"></i>Home
-            </button>
+          <div class="group">
+            <button id="btn-pause" type="button" title="Пауза или продолжить (Пробел)">Пауза</button>
+            <div class="seg" id="speed" role="group" aria-label="Скорость"></div>
           </div>
+
+          <div class="seg" id="layer" role="group" aria-label="Слой" title="Переключить слой (Tab или L)">
+            <button type="button" data-layer="0">Поверхность</button>
+            <button type="button" data-layer="1">Под землёй</button>
+          </div>
+
+          <div class="group">
+            <span class="label">Следы</span>
+            <div class="seg" role="group" aria-label="Следы">
+              <button id="btn-food-trail" type="button" title="Показать запах, ведущий к еде (T)">
+                <i class="swatch food-trail"></i>К еде
+              </button>
+              <button id="btn-home-trail" type="button" title="Показать запах, ведущий домой (H)">
+                <i class="swatch home-trail"></i>Домой
+              </button>
+            </div>
+          </div>
+
+          <div class="group">
+            <label class="seed" title="Число или слово, из которого строится мир: один и тот же ключ всегда даёт один и тот же мир">
+              Ключ генерации
+              <input id="seed" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" />
+            </label>
+            <button id="btn-generate" type="button" title="Построить мир по этому ключу генерации">Создать</button>
+            <button id="btn-random" type="button" title="Построить мир по случайному ключу генерации">Случайный</button>
+          </div>
+
+          <button id="btn-fit" type="button" title="Показать всю карту (F)">Вся карта</button>
         </div>
 
-        <div class="group">
-          <label class="seed">
-            Seed
-            <input id="seed" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" />
-          </label>
-          <button id="btn-generate" type="button" title="Build the world for this seed">Generate</button>
-          <button id="btn-random" type="button" title="Build a world from a random seed">Random</button>
-        </div>
-
-        <button id="btn-fit" type="button" title="Show the whole map (F)">Fit view</button>
+        <aside class="panel" aria-label="Колония">
+          <h2>Колония</h2>
+          <p id="col-alert" class="alert" hidden></p>
+          <dl>
+            <dt>Королева</dt>
+            <dd>
+              <b id="col-queen"></b>
+              <i class="meter" aria-hidden="true"><i id="col-queen-meter"></i></i>
+              <small id="col-queen-detail"></small>
+            </dd>
+            <dt>Рабочие</dt>
+            <dd><b id="col-workers"></b><small id="col-workers-detail"></small></dd>
+            <dt>Яйца</dt>
+            <dd><b id="col-eggs"></b></dd>
+            <dt>Личинки</dt>
+            <dd><b id="col-larvae"></b></dd>
+            <dt>Куколки</dt>
+            <dd><b id="col-pupae"></b></dd>
+            <dt>Еда</dt>
+            <dd><b id="col-food"></b><small id="col-food-detail"></small></dd>
+            <dt>Гнездо</dt>
+            <dd><b id="col-nest"></b><small id="col-nest-detail"></small></dd>
+            <dt>Родилось</dt>
+            <dd><b id="col-born"></b><small id="col-born-detail"></small></dd>
+            <dt>Погибло</dt>
+            <dd><b id="col-died"></b><small id="col-died-detail"></small></dd>
+          </dl>
+        </aside>
       </div>
 
       <div class="hud" aria-live="off">
@@ -54,7 +85,7 @@
         <span id="hud-cell"></span>
       </div>
 
-      <div class="help">Drag to pan · wheel to zoom · click the ground to drop food · Tab switches layer</div>
+      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · клик по земле — бросить еду · Tab — сменить слой</div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -112,7 +112,7 @@ describe('foraging', () => {
   const SEEDS = [1, 42, 1337];
 
   it.each(SEEDS)('seed %i: the colony brings food home and nobody walks through walls', (seed) => {
-    const sim = new Simulation(seed);
+    const sim = new Simulation(seed, { lifecycle: false });
     const foodAtStart = sim.food.total;
     let seenOnSurface = false;
 
@@ -126,15 +126,15 @@ describe('foraging', () => {
     }
 
     expect(seenOnSurface).toBe(true);
-    expect(sim.colony.foodStored).toBeGreaterThan(50);
+    expect(sim.stores.total).toBeGreaterThan(50);
 
     // Food is neither created nor lost on the way home (spawned piles aside).
     const carried = sim.colony.ants.filter((ant) => ant.cargo === Cargo.Food).length;
-    expect(sim.colony.foodStored + carried + sim.food.total).toBeGreaterThanOrEqual(foodAtStart);
+    expect(sim.stores.total + carried + sim.food.total).toBeGreaterThanOrEqual(foodAtStart);
   });
 
   it('ants only carry food while heading home or unloading', () => {
-    const sim = new Simulation(7);
+    const sim = new Simulation(7, { lifecycle: false });
     for (let tick = 0; tick < 4000; tick++) sim.step();
     for (const ant of sim.colony.ants) {
       if (ant.cargo !== Cargo.Food) continue;
@@ -149,7 +149,9 @@ describe('foraging', () => {
       a.step();
       b.step();
     }
-    expect(a.colony.foodStored).toBe(b.colony.foodStored);
+    expect(a.stores.total).toBe(b.stores.total);
+    expect(a.colony.stats).toEqual(b.colony.stats);
+    expect(a.colony.brood.length).toBe(b.colony.brood.length);
     expect(a.food.total).toBe(b.food.total);
     expect(a.colony.ants.map((ant) => [ant.x, ant.y, ant.state])).toEqual(
       b.colony.ants.map((ant) => [ant.x, ant.y, ant.state]),

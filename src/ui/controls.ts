@@ -1,5 +1,6 @@
 import { SPEEDS } from '../config';
 import type { Layer } from '../sim/world';
+import { count, n } from './format';
 
 export interface ControlHandlers {
   togglePause(): void;
@@ -12,7 +13,31 @@ export interface ControlHandlers {
   fit(): void;
 }
 
-/** The toolbar and HUD. It only reflects state it is given and reports what the user asked for. */
+/** What the colony panel shows; a snapshot taken a couple of times a second. */
+export interface ColonySnapshot {
+  /** Null in a world without a queen. Energy is a fraction of her maximum. */
+  queen: { alive: boolean; hungry: boolean; energy: number; eggsLaid: number } | null;
+  workers: number;
+  outside: number;
+  digging: number;
+  nursing: number;
+  eggs: number;
+  larvae: number;
+  pupae: number;
+  foodStored: number;
+  foodOnMap: number;
+  nestArea: number;
+  chambers: number;
+  born: number;
+  diedOfAge: number;
+  starved: number;
+  broodLost: number;
+}
+
+/** Below this share of her reserves the queen is close to death. */
+const QUEEN_STARVING_BELOW = 0.2;
+
+/** The toolbar, HUD and colony panel. They only reflect state they are given and report what the user asked for. */
 export class Controls {
   private readonly pauseButton = el<HTMLButtonElement>('btn-pause');
   private readonly speedButtons: HTMLButtonElement[] = [];
@@ -25,6 +50,19 @@ export class Controls {
   private readonly tick = el('hud-tick');
   private readonly perf = el('hud-perf');
   private readonly cell = el('hud-cell');
+  private readonly alert = el('col-alert');
+  private readonly queenMeter = el('col-queen-meter');
+  private readonly eggs = el('col-eggs');
+  private readonly larvae = el('col-larvae');
+  private readonly pupae = el('col-pupae');
+  private readonly rows = {
+    queen: row('col-queen'),
+    workers: row('col-workers'),
+    food: row('col-food'),
+    nest: row('col-nest'),
+    born: row('col-born'),
+    died: row('col-died'),
+  };
 
   constructor(handlers: ControlHandlers) {
     this.pauseButton.addEventListener('click', () => handlers.togglePause());
@@ -34,7 +72,7 @@ export class Controls {
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = `${speed}×`;
-      button.title = `Speed ${speed}× (key ${index + 1})`;
+      button.title = `Скорость ${speed}× (клавиша ${index + 1})`;
       button.addEventListener('click', () => handlers.setSpeed(index));
       speedGroup.append(button);
       this.speedButtons.push(button);
@@ -67,7 +105,7 @@ export class Controls {
   }
 
   setPaused(paused: boolean): void {
-    this.pauseButton.textContent = paused ? 'Resume' : 'Pause';
+    this.pauseButton.textContent = paused ? 'Продолжить' : 'Пауза';
     this.pauseButton.setAttribute('aria-pressed', String(paused));
   }
 
@@ -86,22 +124,60 @@ export class Controls {
     this.homeTrailButton.setAttribute('aria-pressed', String(home));
   }
 
-  setColony(stats: {
-    ants: number;
-    outside: number;
-    digging: number;
-    foodStored: number;
-    foodOnMap: number;
-    nestArea: number;
-    chambers: number;
-  }): void {
-    const n = (value: number): string => value.toLocaleString('en-US');
+  setColony(c: ColonySnapshot): void {
+    const rows = this.rows;
+    const brood = c.eggs + c.larvae + c.pupae;
+
     setText(
       this.colony,
-      `${n(stats.ants)} ants (${n(stats.outside)} out, ${n(stats.digging)} digging) · ` +
-        `nest ${n(stats.nestArea)} cells, ${n(stats.chambers)} ${stats.chambers === 1 ? 'chamber' : 'chambers'} · ` +
-        `food ${n(stats.foodStored)} stored, ${n(stats.foodOnMap)} on the map`,
+      `${count(c.workers, 'муравей', 'муравья', 'муравьёв')} · ${count(c.eggs, 'яйцо', 'яйца', 'яиц')} · ` +
+        `${count(c.larvae, 'личинка', 'личинки', 'личинок')} · ${count(c.pupae, 'куколка', 'куколки', 'куколок')} · ` +
+        `запас еды: ${n(c.foodStored)}`,
     );
+
+    const queen = c.queen;
+    let alert = '';
+    if (queen) {
+      const state = !queen.alive
+        ? 'Мертва'
+        : queen.energy < QUEEN_STARVING_BELOW
+          ? 'Голодает'
+          : queen.hungry
+            ? 'Голодна'
+            : 'Сыта';
+      setRow(rows.queen, state, `отложено яиц: ${n(queen.eggsLaid)}`);
+      const share = queen.alive ? Math.max(0, Math.min(1, queen.energy)) : 0;
+      this.queenMeter.style.width = `${Math.round(share * 100)}%`;
+      this.queenMeter.classList.toggle('low', share < QUEEN_STARVING_BELOW);
+      if (!queen.alive) {
+        alert =
+          c.workers + brood === 0
+            ? 'Колония вымерла.'
+            : 'Королева погибла. Новых яиц не будет, и колония постепенно угаснет.';
+      }
+    } else {
+      setRow(rows.queen, 'Нет', '');
+      this.queenMeter.style.width = '0%';
+    }
+    setText(this.alert, alert);
+    this.alert.hidden = alert === '';
+
+    setRow(
+      rows.workers,
+      n(c.workers),
+      `снаружи: ${n(c.outside)} · копают: ${n(c.digging)} · кормят: ${n(c.nursing)}`,
+    );
+    setText(this.eggs, n(c.eggs));
+    setText(this.larvae, n(c.larvae));
+    setText(this.pupae, n(c.pupae));
+    setRow(rows.food, `${n(c.foodStored)} в запасе`, `${n(c.foodOnMap)} на карте`);
+    setRow(
+      rows.nest,
+      count(c.nestArea, 'клетка', 'клетки', 'клеток'),
+      count(c.chambers, 'камера', 'камеры', 'камер'),
+    );
+    setRow(rows.born, n(c.born), c.broodLost > 0 ? `личинок погибло от голода: ${n(c.broodLost)}` : '');
+    setRow(rows.died, n(c.diedOfAge + c.starved), `от старости: ${n(c.diedOfAge)} · от голода: ${n(c.starved)}`);
   }
 
   setSeed(seed: number): void {
@@ -109,12 +185,12 @@ export class Controls {
   }
 
   setClock(day: number, clock: string, tick: number): void {
-    setText(this.clock, `Day ${day} · ${clock}`);
-    setText(this.tick, `tick ${tick.toLocaleString('en-US')}`);
+    setText(this.clock, `День ${day} · ${clock}`);
+    setText(this.tick, `тик ${n(tick)}`);
   }
 
   setPerf(fps: number, ticksPerSecond: number): void {
-    setText(this.perf, `${Math.round(fps)} fps · ${Math.round(ticksPerSecond)} ticks/s`);
+    setText(this.perf, `${Math.round(fps)} кадр/с · ${Math.round(ticksPerSecond)} тик/с`);
   }
 
   setCell(text: string): void {
@@ -126,6 +202,21 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
   if (!found) throw new Error(`Missing element #${id}`);
   return found as T;
+}
+
+interface Row {
+  value: HTMLElement;
+  detail: HTMLElement;
+}
+
+/** A line of the colony panel: its headline value and the smaller text under it. */
+function row(id: string): Row {
+  return { value: el(id), detail: el(`${id}-detail`) };
+}
+
+function setRow(target: Row, value: string, detail: string): void {
+  setText(target.value, value);
+  setText(target.detail, detail);
 }
 
 function setText(node: HTMLElement, text: string): void {

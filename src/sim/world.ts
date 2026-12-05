@@ -34,16 +34,16 @@ export interface CellInfo {
 }
 
 export const CELL_INFO: readonly CellInfo[] = [
-  { name: 'Grass', walkable: true, diggable: false },
-  { name: 'Bare dirt', walkable: true, diggable: false },
-  { name: 'Sand', walkable: true, diggable: false },
-  { name: 'Rock', walkable: false, diggable: false },
-  { name: 'Water', walkable: false, diggable: false },
-  { name: 'Soil', walkable: false, diggable: true },
-  { name: 'Tunnel', walkable: true, diggable: false },
-  { name: 'Chamber', walkable: true, diggable: false },
-  { name: 'Nest entrance', walkable: true, diggable: false },
-  { name: 'Nest mound', walkable: true, diggable: false },
+  { name: 'Трава', walkable: true, diggable: false },
+  { name: 'Голая земля', walkable: true, diggable: false },
+  { name: 'Песок', walkable: true, diggable: false },
+  { name: 'Камень', walkable: false, diggable: false },
+  { name: 'Вода', walkable: false, diggable: false },
+  { name: 'Грунт', walkable: false, diggable: true },
+  { name: 'Туннель', walkable: true, diggable: false },
+  { name: 'Камера', walkable: true, diggable: false },
+  { name: 'Вход в гнездо', walkable: true, diggable: false },
+  { name: 'Насыпь муравейника', walkable: true, diggable: false },
 ];
 
 export class World {
