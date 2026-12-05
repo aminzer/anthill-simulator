@@ -1,8 +1,8 @@
 import { TOPICS, type Topic } from './guide-content';
 
 /**
- * The built-in guide: a drawer of chapters that explain what the simulation
- * does and how that compares with real ants. Chapters open and close on their own.
+ * The built-in guide: a drawer of chapters that explain how real ants live
+ * and what the simulation makes of it. Chapters open and close on their own.
  */
 export class Guide {
   private readonly root: HTMLElement;
@@ -28,7 +28,7 @@ export class Guide {
     const lead = document.createElement('p');
     lead.className = 'lead';
     lead.textContent =
-      'Как устроена эта симуляция и что в ней взято из жизни настоящих муравьёв. В каждой теме отдельно сказано, чем модель проще природы.';
+      'Как живут настоящие муравьи и как это показано в симуляции. В каждой теме отдельно сказано, чем модель проще природы.';
 
     const body = document.createElement('div');
     body.className = 'topics';
@@ -87,7 +87,7 @@ function renderTopic(topic: Topic): HTMLDetailsElement {
     intro.textContent = topic.intro;
     section.append(intro);
   }
-  section.append(block('В симуляции', 'sim', topic.sim), block('В природе', 'nature', topic.nature));
+  section.append(block('В природе', 'nature', topic.nature), block('В симуляции', 'sim', topic.sim));
   if (topic.gaps && topic.gaps.length > 0) section.append(block('Чем симуляция проще природы', 'gaps', topic.gaps));
   return section;
 }
