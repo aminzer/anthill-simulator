@@ -423,17 +423,12 @@ input:focus-visible {
 }
 
 .guide .topics {
-  padding: 12px 16px 18px;
+  padding: 2px 16px 18px;
   overflow-y: auto;
   line-height: 1.5;
 }
 
-.guide .lead {
-  margin: 0 0 12px;
-  color: var(--text-dim);
-}
-
-.guide details {
+.guide details + details {
   border-top: 1px solid var(--panel-border);
 }
 
@@ -447,39 +442,28 @@ input:focus-visible {
   color: var(--accent);
 }
 
-.guide .intro {
+.guide details p {
   margin: 0 0 10px;
-  color: var(--text-dim);
-  font-style: italic;
 }
 
-.guide h3 {
-  margin: 4px 0 5px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.guide details p:last-child {
+  margin-bottom: 14px;
 }
 
-.guide .sim h3 {
-  color: var(--accent);
+/* A tip: something to try in the simulator, set apart from the account of real ants. */
+.guide .hint {
+  padding: 7px 10px 7px 11px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e6dcc8;
+  background: rgba(224, 178, 90, 0.08);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 6px 6px 0;
 }
 
-.guide .nature h3 {
-  color: #9fd08a;
-}
-
-.guide .gaps h3 {
-  color: #c7a8f2;
-}
-
-.guide ul {
-  margin: 0 0 12px;
-  padding-left: 18px;
-}
-
-.guide li {
-  margin-bottom: 6px;
+/* Tips that follow one another sit closer together, as one group. */
+.guide .hint + .hint {
+  margin-top: -4px;
 }
 
 #view.tool-food {

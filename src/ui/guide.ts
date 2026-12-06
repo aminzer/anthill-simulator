@@ -1,8 +1,8 @@
 import { TOPICS, type Topic } from './guide-content';
 
 /**
- * The built-in guide: a drawer of chapters that explain how real ants live
- * and what the simulation makes of it. Chapters open and close on their own.
+ * The built-in guide: a drawer of chapters about how real ants live, with tips on
+ * what to try in the simulator along the way. Chapters open and close on their own.
  */
 export class Guide {
   private readonly root: HTMLElement;
@@ -25,14 +25,8 @@ export class Guide {
     close.addEventListener('click', () => this.close());
     header.append(title, close);
 
-    const lead = document.createElement('p');
-    lead.className = 'lead';
-    lead.textContent =
-      'Как живут настоящие муравьи и как это показано в симуляции. В каждой теме отдельно сказано, чем модель проще природы.';
-
     const body = document.createElement('div');
     body.className = 'topics';
-    body.append(lead);
     TOPICS.forEach((topic, index) => {
       const section = renderTopic(topic);
       section.open = index === 0;
@@ -81,28 +75,15 @@ function renderTopic(topic: Topic): HTMLDetailsElement {
   summary.textContent = topic.title;
   section.append(summary);
 
-  if (topic.intro) {
-    const intro = document.createElement('p');
-    intro.className = 'intro';
-    intro.textContent = topic.intro;
-    section.append(intro);
+  for (const passage of topic.body) {
+    const paragraph = document.createElement('p');
+    if (typeof passage === 'string') {
+      paragraph.textContent = passage;
+    } else {
+      paragraph.className = 'hint';
+      paragraph.textContent = passage.tip;
+    }
+    section.append(paragraph);
   }
-  section.append(block('В природе', 'nature', topic.nature), block('В симуляции', 'sim', topic.sim));
-  if (topic.gaps && topic.gaps.length > 0) section.append(block('Чем симуляция проще природы', 'gaps', topic.gaps));
   return section;
-}
-
-function block(heading: string, kind: string, items: string[]): HTMLElement {
-  const wrap = document.createElement('div');
-  wrap.className = `block ${kind}`;
-  const title = document.createElement('h3');
-  title.textContent = heading;
-  const list = document.createElement('ul');
-  for (const text of items) {
-    const item = document.createElement('li');
-    item.textContent = text;
-    list.append(item);
-  }
-  wrap.append(title, list);
-  return wrap;
 }
