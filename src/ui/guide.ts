@@ -1,4 +1,4 @@
-import { TOPICS, type Topic } from './guide-content';
+import { t, type Topic } from '../i18n';
 
 /**
  * The built-in guide: a drawer of chapters about how real ants live, with tips on
@@ -6,6 +6,9 @@ import { TOPICS, type Topic } from './guide-content';
  */
 export class Guide {
   private readonly root: HTMLElement;
+  private readonly title = document.createElement('h2');
+  private readonly closeButton = document.createElement('button');
+  private readonly body = document.createElement('div');
   private readonly sections = new Map<string, HTMLDetailsElement>();
   private readonly onToggle: (open: boolean) => void;
 
@@ -14,27 +17,33 @@ export class Guide {
     this.onToggle = onToggle;
 
     const header = document.createElement('header');
-    const title = document.createElement('h2');
-    title.textContent = 'Справочник';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'close';
-    close.title = 'Закрыть (Esc)';
-    close.setAttribute('aria-label', 'Закрыть справочник');
-    close.textContent = '×';
-    close.addEventListener('click', () => this.close());
-    header.append(title, close);
+    this.closeButton.type = 'button';
+    this.closeButton.className = 'close';
+    this.closeButton.textContent = '×';
+    this.closeButton.addEventListener('click', () => this.close());
+    header.append(this.title, this.closeButton);
 
-    const body = document.createElement('div');
-    body.className = 'topics';
-    TOPICS.forEach((topic, index) => {
+    this.body.className = 'topics';
+    root.append(header, this.body);
+    this.localize();
+  }
+
+  /** Writes the guide out in the language in force. Chapters that were open stay open. */
+  localize(): void {
+    const strings = t().guide;
+    this.title.textContent = strings.title;
+    this.closeButton.title = strings.closeHint;
+    this.closeButton.setAttribute('aria-label', strings.closeLabel);
+
+    const first = this.sections.size === 0;
+    const sections = strings.topics.map((topic, index) => {
       const section = renderTopic(topic);
-      section.open = index === 0;
+      // The first chapter starts open; after that, whatever the reader had open.
+      section.open = first ? index === 0 : this.sections.get(topic.id)?.open === true;
       this.sections.set(topic.id, section);
-      body.append(section);
+      return section;
     });
-
-    root.append(header, body);
+    this.body.replaceChildren(...sections);
   }
 
   get isOpen(): boolean {
@@ -66,7 +75,7 @@ export class Guide {
 
 /** The title of a chapter, for links that point at it. */
 export function topicTitle(id: string): string {
-  return TOPICS.find((topic) => topic.id === id)?.title ?? '';
+  return t().guide.topics.find((topic) => topic.id === id)?.title ?? '';
 }
 
 function renderTopic(topic: Topic): HTMLDetailsElement {

@@ -37,24 +37,6 @@ export type AntState = (typeof AntState)[keyof typeof AntState];
 
 export const ANT_STATE_COUNT = Object.keys(AntState).length;
 
-/** What each state is called on screen, indexed by AntState. */
-export const ANT_STATE_NAMES: readonly string[] = [
-  'Отдыхает',
-  'Выходит из гнезда',
-  'Ищет еду',
-  'Возвращается',
-  'Несёт в кладовую',
-  'Разгружается',
-  'Идёт копать',
-  'Копает',
-  'Выносит грунт',
-  'Высыпает грунт',
-  'Идёт поесть',
-  'Берёт еду для кормления',
-  'Кормит',
-  'Сражается',
-];
-
 export const Cargo = {
   None: 0,
   Food: 1,

@@ -1,7 +1,7 @@
 import type { History, SeriesName } from '../sim/history';
 import { clockOf, dayOf, midnightBefore } from '../sim/simulation';
 import { TICKS_PER_DAY } from '../config';
-import { n } from './format';
+import { n, t, type Strings } from '../i18n';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -17,32 +17,35 @@ const PLOT_HEIGHT = HEIGHT - TOP - BOTTOM;
 /** At most this many day labels along the bottom. */
 const MAX_DAY_LABELS = 6;
 
+/** Picks one of the charts' own words out of whichever language is in force. */
+type Word = (words: Strings['charts']) => string;
+
 interface SeriesSpec {
   key: SeriesName;
-  name: string;
+  name: Word;
   /** Checked with the palette validator against the panel's dark surface. */
   color: string;
 }
 
 interface PlotSpec {
-  title: string;
+  title: Word;
   series: SeriesSpec[];
 }
 
 /** Two charts, because people and food are counted on different scales. */
 const PLOTS: PlotSpec[] = [
   {
-    title: 'Население',
+    title: (words) => words.population,
     series: [
-      { key: 'workers', name: 'Рабочие', color: '#338ced' },
-      { key: 'brood', name: 'Яйца, личинки и куколки', color: '#e76624' },
+      { key: 'workers', name: (words) => words.workers, color: '#338ced' },
+      { key: 'brood', name: (words) => words.young, color: '#e76624' },
     ],
   },
   {
-    title: 'Еда',
+    title: (words) => words.food,
     series: [
-      { key: 'stores', name: 'В кладовых', color: '#00a888' },
-      { key: 'onMap', name: 'На поверхности', color: '#d28e05' },
+      { key: 'stores', name: (words) => words.stores, color: '#00a888' },
+      { key: 'onMap', name: (words) => words.onMap, color: '#d28e05' },
     ],
   },
 ];
@@ -52,6 +55,8 @@ export class Charts {
   private readonly root: HTMLElement;
   private readonly onToggle: (open: boolean) => void;
   private readonly plots: Plot[];
+  private readonly title = document.createElement('h2');
+  private readonly closeButton = document.createElement('button');
   /** What the charts were last drawn from, so an unchanged history is not drawn again. */
   private drawn = '';
 
@@ -60,19 +65,25 @@ export class Charts {
     this.onToggle = onToggle;
 
     const header = document.createElement('header');
-    const title = document.createElement('h2');
-    title.textContent = 'Графики';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'close';
-    close.title = 'Закрыть (C)';
-    close.setAttribute('aria-label', 'Закрыть графики');
-    close.textContent = '×';
-    close.addEventListener('click', () => this.close());
-    header.append(title, close);
+    this.closeButton.type = 'button';
+    this.closeButton.className = 'close';
+    this.closeButton.textContent = '×';
+    this.closeButton.addEventListener('click', () => this.close());
+    header.append(this.title, this.closeButton);
 
     this.plots = PLOTS.map((spec) => new Plot(spec));
     root.append(header, ...this.plots.map((plot) => plot.element));
+    this.localize();
+  }
+
+  /** Puts the titles and legends into the language in force. The figures follow at the next update. */
+  localize(): void {
+    const words = t().charts;
+    this.title.textContent = words.title;
+    this.closeButton.title = words.closeHint;
+    this.closeButton.setAttribute('aria-label', words.closeLabel);
+    for (const plot of this.plots) plot.localize();
+    this.drawn = '';
   }
 
   get isOpen(): boolean {
@@ -117,6 +128,8 @@ export class Charts {
 class Plot {
   readonly element = document.createElement('section');
   private readonly spec: PlotSpec;
+  private readonly title = document.createElement('h3');
+  private readonly legendNames: Text[] = [];
   private readonly legendValues: HTMLElement[] = [];
   private readonly svg = svg('svg');
   private readonly grid = svg('g');
@@ -138,26 +151,25 @@ class Plot {
 
     const head = document.createElement('div');
     head.className = 'plot-head';
-    const title = document.createElement('h3');
-    title.textContent = spec.title;
     const legend = document.createElement('ul');
     legend.className = 'legend';
     for (const series of spec.series) {
       const item = document.createElement('li');
       const key = document.createElement('i');
       key.style.background = series.color;
+      const name = document.createTextNode('');
       const value = document.createElement('b');
+      this.legendNames.push(name);
       this.legendValues.push(value);
-      item.append(key, document.createTextNode(series.name), value);
+      item.append(key, name, value);
       legend.append(item);
     }
-    head.append(title, legend);
+    head.append(this.title, legend);
 
     const frame = document.createElement('div');
     frame.className = 'plot-frame';
     this.svg.setAttribute('viewBox', `0 0 ${WIDTH} ${HEIGHT}`);
     this.svg.setAttribute('role', 'img');
-    this.svg.setAttribute('aria-label', `${spec.title}: ${spec.series.map((s) => s.name).join(', ')}`);
     this.svg.append(this.grid);
 
     for (const series of spec.series) {
@@ -199,6 +211,19 @@ class Plot {
       this.hover = -1;
       this.showHover();
     });
+
+    this.localize();
+  }
+
+  localize(): void {
+    const words = t().charts;
+    const names = this.spec.series.map((series) => series.name(words));
+    this.title.textContent = this.spec.title(words);
+    this.legendNames.forEach((node, index) => {
+      node.data = names[index];
+    });
+    this.svg.setAttribute('aria-label', `${this.spec.title(words)}: ${names.join(', ')}`);
+    this.showHover();
   }
 
   draw(history: History): void {
@@ -277,7 +302,7 @@ class Plot {
       label.setAttribute('class', 'tick');
       label.setAttribute('x', (x + 3).toFixed(1));
       label.setAttribute('y', String(HEIGHT - 5));
-      label.textContent = `День ${day}`;
+      label.textContent = t().time.day(day);
       parts.push(label);
     }
 
@@ -323,7 +348,7 @@ class Plot {
     const rows: HTMLElement[] = [];
     const when = document.createElement('div');
     when.className = 'tip-when';
-    when.textContent = `День ${dayOf(tick)} · ${clockOf(tick)}`;
+    when.textContent = t().time.dayClock(dayOf(tick), clockOf(tick));
     rows.push(when);
     this.spec.series.forEach((series, i) => {
       const value = history[series.key][index];
@@ -335,7 +360,7 @@ class Plot {
       key.style.background = series.color;
       const amount = document.createElement('b');
       amount.textContent = n(value);
-      row.append(key, document.createTextNode(series.name), amount);
+      row.append(key, document.createTextNode(series.name(t().charts)), amount);
       rows.push(row);
     });
     this.tip.replaceChildren(...rows);

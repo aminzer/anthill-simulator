@@ -1,5 +1,15 @@
 import './style.css';
 import { SPEEDS, TICKS_PER_SECOND, WORLD_HEIGHT, WORLD_WIDTH } from './config';
+import {
+  currentLanguage,
+  LANGUAGE_KEY,
+  localizePage,
+  onLanguageChange,
+  pickLanguage,
+  setLanguage,
+  t,
+  type Language,
+} from './i18n';
 import { Camera } from './render/camera';
 import { Renderer } from './render/renderer';
 import { Fate } from './sim/ant';
@@ -11,10 +21,9 @@ import { loadSimulation, SaveError, saveSimulation } from './sim/save';
 import { clockOf, dayOf, Simulation } from './sim/simulation';
 import { spawnSpider } from './sim/spiders';
 import { FixedStepper } from './sim/stepper';
-import { Cell, CELL_INFO, Layer, type Point } from './sim/world';
+import { Cell, Layer, type Point } from './sim/world';
 import { Charts } from './ui/charts';
 import { Controls, type Tool } from './ui/controls';
-import { count, n } from './ui/format';
 import { Guide } from './ui/guide';
 import { attachInput } from './ui/input';
 import { Inspector } from './ui/inspector';
@@ -40,8 +49,13 @@ const camera = new Camera(WORLD_WIDTH, WORLD_HEIGHT);
 const renderer = new Renderer(canvas);
 const stepper = new FixedStepper(1000 / TICKS_PER_SECOND);
 
-/** The saves kept in the browser. */
-const saves = new SaveShelf(browserStore());
+/** What the browser keeps between visits: the saves and the language. */
+const store = browserStore();
+const saves = new SaveShelf(store);
+
+// The language is settled before anything is written on the page.
+setLanguage(pickLanguage(store.getItem(LANGUAGE_KEY), navigator.languages));
+localizePage();
 
 let sim = new Simulation(randomSeed());
 let paused = false;
@@ -82,6 +96,7 @@ const menu = new Menu(document.getElementById('menu') as HTMLElement, {
   loadFromFile,
   random: () => newWorld(randomSeed()),
   restart: () => newWorld(sim.seed),
+  setLanguage: chooseLanguage,
 });
 
 const guide = new Guide(document.getElementById('guide') as HTMLElement, (open) => controls.setGuideOpen(open));
@@ -131,7 +146,7 @@ const updateHeldKeys = attachInput(canvas, camera, {
     }
     // Everything else changes the surface, which is the only part of the world the user can change.
     if (layer !== Layer.Surface) {
-      controls.toast('Этот инструмент работает только на поверхности');
+      controls.toast(t().toasts.surfaceOnly);
       return;
     }
     const x = Math.floor(point.x);
@@ -139,8 +154,8 @@ const updateHeldKeys = attachInput(canvas, camera, {
     if (tool === 'spider') placeSpider(point);
     else if (tool === 'food') sim.dropFood(x, y);
     else if (tool === 'rock') {
-      if (sim.placeRocks(x, y) === 0) controls.toast('Здесь камень положить нельзя');
-    } else if (sim.clearRocks(x, y) === 0) controls.toast('Здесь нет камня');
+      if (sim.placeRocks(x, y) === 0) controls.toast(t().toasts.rockBlocked);
+    } else if (sim.clearRocks(x, y) === 0) controls.toast(t().toasts.noRock);
   },
   hover: (cell) => {
     hover = cell;
@@ -187,20 +202,21 @@ function placeSpider(point: Point): void {
   const x = Math.floor(point.x);
   const y = Math.floor(point.y);
   // One let loose after dark or in the rain would turn round and leave at once.
-  if (sim.env.shelter) controls.toast('Ночью и в дождь пауки не охотятся');
-  else if (sim.spiders.length >= MAX_SPIDERS) controls.toast('Пауков уже достаточно');
-  else if (!world.inBounds(x, y) || !world.isWalkable(Layer.Surface, x, y)) controls.toast('Здесь пауку не пройти');
+  const words = t().toasts;
+  if (sim.env.shelter) controls.toast(words.spidersSheltering);
+  else if (sim.spiders.length >= MAX_SPIDERS) controls.toast(words.spidersEnough);
+  else if (!world.inBounds(x, y) || !world.isWalkable(Layer.Surface, x, y)) controls.toast(words.spiderBlocked);
   else spawnSpider(sim, point.x, point.y);
 }
 
 /** "день 3, 14:20" for a moment of the run. */
 function when(tick: number): string {
-  return `день ${dayOf(tick)}, ${clockOf(tick)}`;
+  return t().time.moment(dayOf(tick), clockOf(tick));
 }
 
 /** "5 декабря в 19:40" for a moment of real time. */
 function savedWhen(time: number): string {
-  return new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return new Date(time).toLocaleString(t().locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 }
 
 /** "2026-12-05-2002" for a moment of real time: a part of a file name that sorts by date. */
@@ -215,8 +231,8 @@ function showSaves(): void {
   menu.setSaves(
     saves.list().map((saved) => ({
       id: saved.id,
-      title: `День ${dayOf(saved.tick)}, ${clockOf(saved.tick)} · ${count(saved.workers, 'муравей', 'муравья', 'муравьёв')}`,
-      detail: `Сохранено ${savedWhen(saved.savedAt)}`,
+      title: t().saves.title(dayOf(saved.tick), clockOf(saved.tick), saved.workers),
+      detail: t().saves.savedAt(savedWhen(saved.savedAt)),
     })),
   );
 }
@@ -224,9 +240,9 @@ function showSaves(): void {
 function saveToBrowser(): void {
   try {
     saves.add(saveSimulation(sim));
-    controls.toast(`Сохранено: ${when(sim.tick)}`);
+    controls.toast(t().toasts.saved(when(sim.tick)));
   } catch {
-    controls.toast('Не удалось сохранить: в браузере нет места. Удалите ненужные сохранения');
+    controls.toast(t().toasts.saveNoRoom);
   }
   showSaves();
 }
@@ -235,32 +251,32 @@ function downloadSave(id: string): void {
   const saved = saves.list().find((entry) => entry.id === id);
   const text = saves.text(id);
   if (!saved || text === null) {
-    controls.toast('Это сохранение не найдено');
+    controls.toast(t().toasts.saveMissing);
     showSaves();
     return;
   }
-  download(text, `muraveynik-den-${dayOf(saved.tick)}-${fileStamp(saved.savedAt)}.json`);
-  controls.toast('Файл сохранения скачан');
+  download(text, t().saves.fileName(dayOf(saved.tick), fileStamp(saved.savedAt)));
+  controls.toast(t().toasts.saveDownloaded);
 }
 
 function deleteSave(id: string): void {
   saves.remove(id);
-  controls.toast('Сохранение удалено');
+  controls.toast(t().toasts.saveDeleted);
   showSaves();
 }
 
 function loadFromFile(file: File): void {
-  readFile(file).then(restore, () => controls.toast('Не удалось открыть: это не файл сохранения'));
+  readFile(file).then(restore, () => controls.toast(t().toasts.notSaveFile));
 }
 
 /** Replaces the running simulation with a saved one, if the data really is a save. */
 function restore(data: unknown): void {
   try {
     adopt(loadSimulation(data));
-    controls.toast(`Симуляция открыта: ${when(sim.tick)}`);
+    controls.toast(t().toasts.opened(when(sim.tick)));
   } catch (error) {
     if (!(error instanceof SaveError)) throw error;
-    controls.toast('Не удалось открыть: это не сохранение муравейника или оно повреждено');
+    controls.toast(t().toasts.saveBroken);
   }
 }
 
@@ -370,25 +386,50 @@ function showHover(): void {
   }
   const cell = sim.world.get(layer, hover.x, hover.y);
   const index = sim.world.index(hover.x, hover.y);
-  let name = CELL_INFO[cell].name;
+  const words = t().hover;
+  let name = t().cells[cell];
   if (layer === Layer.Underground) {
     const queen = sim.colony.queen;
     if (queen && Math.floor(queen.x) === hover.x && Math.floor(queen.y) === hover.y) {
-      name = queen.alive ? 'Королева' : 'Королева, мертва';
+      name = queen.alive ? words.queen : words.queenDead;
     } else if (sim.nest.planned[index] !== 0) {
-      name = sim.nest.claimed[index] ? 'Грунт, идёт раскопка' : 'Грунт, намечен к раскопке';
+      name = sim.nest.claimed[index] ? words.soilDigging : words.soilPlanned;
     } else if (cell === Cell.Chamber && sim.stores.amounts[index] > 0) {
-      name = `Камера, еды: ${n(sim.stores.amounts[index])}`;
+      name = words.chamberFood(sim.stores.amounts[index]);
     }
   } else {
     const { x, y } = hover;
     const spider = sim.spiders.find((s) => Math.hypot(s.x - x - 0.5, s.y - y - 0.5) < 1.6);
-    if (spider) name = `Паук, силы ${Math.round(Math.max(0, spider.health / SPIDER_HEALTH) * 100)}%`;
-    else if (sim.food.amounts[index] > 0) {
-      name = `Еда, ${count(sim.food.amounts[index], 'единица', 'единицы', 'единиц')}`;
-    }
+    if (spider) name = words.spider(Math.round(Math.max(0, spider.health / SPIDER_HEALTH) * 100));
+    else if (sim.food.amounts[index] > 0) name = words.food(sim.food.amounts[index]);
   }
   controls.setCell(`${name} (${hover.x}, ${hover.y})`);
+}
+
+/** Switches the interface to a language the user picked, and remembers the choice for the next visit. */
+function chooseLanguage(next: Language): void {
+  setLanguage(next);
+  try {
+    store.setItem(LANGUAGE_KEY, next);
+  } catch {
+    // With no room left in the browser the choice simply lasts until the page is closed.
+  }
+}
+
+/** Writes everything on screen again, in the language in force. */
+function showLanguage(): void {
+  localizePage();
+  controls.localize();
+  menu.localize(currentLanguage());
+  guide.localize();
+  charts.localize();
+  charts.update(sim.history);
+  inspector.localize();
+  inspector.show(selection, movementOfSelection());
+  showSaves();
+  showColony();
+  showHover();
+  controls.setClock(sim.day, sim.clock, sim.tick);
 }
 
 /** Takes the old seed parameter out of the address, so that a link does not seem to mean a map. */
@@ -468,6 +509,8 @@ function frame(now: number): void {
 }
 
 forgetSeedInUrl();
+onLanguageChange(showLanguage);
+menu.localize(currentLanguage());
 renderer.setWorld(sim.world);
 controls.setPaused(paused);
 controls.setSpeed(speedIndex);

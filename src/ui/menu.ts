@@ -1,3 +1,5 @@
+import { LANGUAGES, t, type Language } from '../i18n';
+
 /** How long a delete button waits for the second click that confirms it. */
 const CONFIRM_MS = 4000;
 
@@ -29,16 +31,11 @@ export interface MenuHandlers {
   random(): void;
   /** The map on screen again, from its first day. */
   restart(): void;
+  setLanguage(language: Language): void;
 }
 
 /** The levels of the menu: the short list it opens on, and what two of its items lead to. */
 type Page = 'main' | 'new' | 'load';
-
-const PAGE_TITLES: Record<Page, string> = {
-  main: 'Меню',
-  new: 'Новая симуляция',
-  load: 'Загрузить',
-};
 
 /**
  * The main menu: starting a new simulation, saving and loading. It opens on a short list;
@@ -53,6 +50,7 @@ export class Menu {
   private readonly backButton = el('btn-menu-back');
   private readonly pages: HTMLElement[];
   private page: Page = 'main';
+  private readonly languageButtons: HTMLButtonElement[] = [];
   private readonly saveCount = el('save-count');
   private readonly saveList = el('save-list');
   private readonly noSaves = el('save-none');
@@ -89,6 +87,27 @@ export class Menu {
 
     el('btn-random').addEventListener('click', () => handlers.random());
     el('btn-restart').addEventListener('click', () => handlers.restart());
+
+    const languages = el('language');
+    for (const { id, name } of LANGUAGES) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      // A language is always named in itself, so that it can be found by someone who reads no other.
+      button.lang = id;
+      button.textContent = name;
+      button.dataset.language = id;
+      button.addEventListener('click', () => handlers.setLanguage(id));
+      languages.append(button);
+      this.languageButtons.push(button);
+    }
+  }
+
+  /** Marks the language in force and puts the menu's own words into it. */
+  localize(language: Language): void {
+    for (const button of this.languageButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.language === language));
+    }
+    setText(this.title, pageTitle(this.page));
   }
 
   get isOpen(): boolean {
@@ -137,7 +156,7 @@ export class Menu {
     const what = document.createElement('button');
     what.type = 'button';
     what.className = 'what';
-    what.title = 'Продолжить с этого сохранения';
+    what.title = t().saves.loadHint;
     const title = document.createElement('b');
     title.textContent = save.title;
     const detail = document.createElement('small');
@@ -149,16 +168,19 @@ export class Menu {
     download.type = 'button';
     download.className = 'tool';
     download.innerHTML = DOWNLOAD_ICON;
-    download.title = 'Скачать сохранение файлом';
-    download.setAttribute('aria-label', 'Скачать сохранение файлом');
+    download.title = t().saves.downloadHint;
+    download.setAttribute('aria-label', t().saves.downloadHint);
     download.addEventListener('click', () => this.handlers.download(save.id));
 
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'tool delete';
-    remove.innerHTML = `${DELETE_ICON}<span>Удалить?</span>`;
-    remove.title = 'Удалить сохранение';
-    remove.setAttribute('aria-label', 'Удалить сохранение');
+    const question = document.createElement('span');
+    question.textContent = t().saves.deleteQuestion;
+    remove.innerHTML = DELETE_ICON;
+    remove.append(question);
+    remove.title = t().saves.deleteHint;
+    remove.setAttribute('aria-label', t().saves.deleteHint);
     // Deleting cannot be undone, so it takes two clicks: the first one only asks.
     remove.addEventListener('click', () => {
       if (this.armed === remove) {
@@ -178,12 +200,12 @@ export class Menu {
     window.clearTimeout(this.confirmTimer);
     if (this.armed) {
       this.armed.classList.remove('armed');
-      this.armed.title = 'Удалить сохранение';
+      this.armed.title = t().saves.deleteHint;
     }
     this.armed = button;
     if (!button) return;
     button.classList.add('armed');
-    button.title = 'Нажмите ещё раз, чтобы удалить';
+    button.title = t().saves.deleteConfirmHint;
     this.confirmTimer = window.setTimeout(() => this.arm(null), CONFIRM_MS);
   }
 
@@ -201,12 +223,17 @@ export class Menu {
     this.arm(null);
     this.page = page;
     for (const section of this.pages) section.hidden = section.dataset.page !== page;
-    setText(this.title, PAGE_TITLES[page]);
+    setText(this.title, pageTitle(page));
     this.backButton.hidden = page === 'main';
     // Focus goes to the menu itself: the button just pressed may be gone from view, and
     // Space or Enter must not press whatever happens to stand in its place.
     this.dialog.focus();
   }
+}
+
+function pageTitle(page: Page): string {
+  const titles = t().menu;
+  return page === 'new' ? titles.newSimulation : page === 'load' ? titles.load : titles.main;
 }
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {

@@ -1,5 +1,6 @@
 import { TICKS_PER_DAY } from '../config';
-import { ANT_STATE_NAMES, AntState, Cargo, Fate, type Ant } from '../sim/ant';
+import { t } from '../i18n';
+import { AntState, Cargo, Fate, type Ant } from '../sim/ant';
 import { BroodStage, type Brood, type Queen } from '../sim/colony';
 import type { Movement, Selection, SensorReading } from '../sim/inspect';
 import {
@@ -16,7 +17,6 @@ import {
 } from '../sim/params';
 import type { Spider } from '../sim/spiders';
 import { Layer } from '../sim/world';
-import { count, n } from './format';
 import { topicTitle } from './guide';
 
 export interface InspectorHandlers {
@@ -65,6 +65,8 @@ export class Inspector {
   private readonly vitals = document.createElement('dl');
   private readonly followRow = document.createElement('label');
   private readonly followBox = document.createElement('input');
+  private readonly followText = document.createTextNode('');
+  private readonly closeButton = document.createElement('button');
   private readonly more = document.createElement('button');
   private topic = '';
 
@@ -72,14 +74,11 @@ export class Inspector {
     this.root = root;
 
     const header = document.createElement('header');
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'close';
-    close.title = 'Закрыть (Esc)';
-    close.setAttribute('aria-label', 'Закрыть карточку');
-    close.textContent = '×';
-    close.addEventListener('click', () => handlers.close());
-    header.append(this.title, close);
+    this.closeButton.type = 'button';
+    this.closeButton.className = 'close';
+    this.closeButton.textContent = '×';
+    this.closeButton.addEventListener('click', () => handlers.close());
+    header.append(this.title, this.closeButton);
 
     this.role.className = 'role';
     this.state.className = 'state';
@@ -89,13 +88,22 @@ export class Inspector {
     this.followBox.type = 'checkbox';
     this.followBox.addEventListener('change', () => handlers.setFollow(this.followBox.checked));
     this.followRow.className = 'follow';
-    this.followRow.append(this.followBox, 'Следить камерой');
+    this.followRow.append(this.followBox, this.followText);
 
     this.more.type = 'button';
     this.more.className = 'more';
     this.more.addEventListener('click', () => handlers.openGuide(this.topic));
 
     root.append(header, this.role, this.state, this.why, this.how, this.vitals, this.followRow, this.more);
+    this.localize();
+  }
+
+  /** Puts the card's fixed words into the language in force. What it says of a creature follows when it is next shown. */
+  localize(): void {
+    const words = t().inspector;
+    this.closeButton.title = words.closeHint;
+    this.closeButton.setAttribute('aria-label', words.closeLabel);
+    this.followText.data = words.follow;
   }
 
   setFollow(on: boolean): void {
@@ -118,7 +126,7 @@ export class Inspector {
     this.how.hidden = card.how === '';
     this.followRow.hidden = !card.moves;
     this.topic = card.topic;
-    setText(this.more, `Подробнее: «${topicTitle(card.topic)}»`);
+    setText(this.more, t().inspector.more(topicTitle(card.topic)));
     this.showVitals(card.vitals);
   }
 
@@ -164,31 +172,34 @@ function describe(selection: Selection, movement: Movement | null): Card {
 }
 
 function describeAnt(ant: Ant, movement: Movement | null): Card {
+  const { labels, ant: words } = t().inspector;
   const young = ant.age < YOUNG_AGE;
-  const role = young ? 'Молодой рабочий — трудится внутри гнезда' : 'Фуражир — добывает еду снаружи';
+  const role = young ? words.young : words.forager;
   const energy = ant.energy / ANT_MAX_ENERGY;
+  const hungry = ant.energy < HUNGRY_BELOW;
   const vitals: Vital[] = [
-    {
-      label: 'Энергия',
-      share: energy,
-      low: ant.energy < HUNGRY_BELOW,
-      text: `${percent(energy)}${ant.energy < HUNGRY_BELOW ? ' — голоден' : ''}`,
-    },
+    { label: labels.energy, share: energy, low: hungry, text: `${percent(energy)}${hungry ? words.hungry : ''}` },
     Number.isFinite(ant.lifespan)
-      ? { label: 'Возраст', share: ant.age / ant.lifespan, text: `${days(ant.age)} из ${days(ant.lifespan)} дн.` }
-      : { label: 'Возраст', text: 'не стареет' },
-    { label: 'Несёт', text: ant.cargo === Cargo.Food ? 'еду' : ant.cargo === Cargo.Soil ? 'комочек грунта' : 'ничего' },
-    { label: 'Где', text: ant.layer === Layer.Surface ? 'на поверхности' : 'под землёй' },
+      ? {
+          label: labels.age,
+          share: ant.age / ant.lifespan,
+          text: words.age(ant.age / TICKS_PER_DAY, ant.lifespan / TICKS_PER_DAY),
+        }
+      : { label: labels.age, text: words.ageless },
+    {
+      label: labels.carrying,
+      text: ant.cargo === Cargo.Food ? words.cargoFood : ant.cargo === Cargo.Soil ? words.cargoSoil : words.cargoNone,
+    },
+    { label: labels.where, text: ant.layer === Layer.Surface ? words.onSurface : words.underground },
   ];
 
   if (ant.fate !== Fate.Alive) {
-    const fate =
-      ant.fate === Fate.OldAge ? 'Умер от старости' : ant.fate === Fate.Hunger ? 'Погиб от голода' : 'Пойман пауком';
+    const fate = ant.fate === Fate.OldAge ? words.diedOfAge : ant.fate === Fate.Hunger ? words.starved : words.caught;
     return {
-      title: `Рабочий № ${n(ant.id)}`,
+      title: words.title(ant.id),
       role,
-      state: fate,
-      why: FATE_NOTES[ant.fate],
+      state: fate.state,
+      why: fate.why,
       how: '',
       vitals: vitals.slice(1, 2),
       topic: ant.fate === Fate.Spider ? 'enemies' : 'worker',
@@ -198,7 +209,7 @@ function describeAnt(ant: Ant, movement: Movement | null): Card {
 
   const [state, why, topic] = explainState(ant);
   return {
-    title: `Рабочий № ${n(ant.id)}`,
+    title: words.title(ant.id),
     role,
     state,
     why,
@@ -209,120 +220,99 @@ function describeAnt(ant: Ant, movement: Movement | null): Card {
   };
 }
 
-const FATE_NOTES: Record<number, string> = {
-  [Fate.OldAge]: 'Рабочие живут от 5,5 до 8 игровых дней. На смену приходят новые, которых выращивает колония.',
-  [Fate.Hunger]: 'Энергия кончилась раньше, чем он успел поесть. Так бывает, когда в кладовых пусто, а еда далеко.',
-  [Fate.Spider]: 'Паук хватает ближайшего муравья раз в несколько секунд. Отбиться можно только толпой.',
-};
-
 /** What the ant is doing, why, and which guide chapter says more. */
 function explainState(ant: Ant): [state: string, why: string, topic: string] {
-  const name = ANT_STATE_NAMES[ant.state];
+  const words = t().inspector.ant;
+  const why = words.why;
+  const name = words.states[ant.state];
   switch (ant.state) {
     case AntState.Resting:
-      return [
-        name,
-        'Когда отдохнёт, выберет дело по порядку: поесть, если голоден; покормить королеву или личинку; копать. Если ничего этого не нужно, молодой останется ждать, а фуражир пойдёт за едой — но не ночью и не в дождь.',
-        'worker',
-      ];
+      return [name, why.resting, 'worker'];
     case AntState.Leaving:
-      return [name, 'Идёт к выходу, чтобы искать еду на поверхности.', 'movement'];
+      return [name, why.leaving, 'movement'];
     case AntState.Searching:
-      return [
-        name,
-        'Идёт туда, где сильнее запах следа «к еде». Если следа нет — блуждает наугад. За собой оставляет след «домой».',
-        'foraging',
-      ];
+      return [name, why.searching, 'foraging'];
     case AntState.Returning:
       return ant.cargo === Cargo.Food
-        ? [
-            'Несёт еду домой',
-            'По пути метит дорогу следом «к еде» — по нему к этой еде придут другие муравьи.',
-            'foraging',
-          ]
-        : [
-            'Возвращается налегке',
-            'Идёт домой без добычи: долго ничего не нашёл, проголодался, стемнело, пошёл дождь или только что вынес грунт.',
-            'foraging',
-          ];
+        ? [words.carryingFoodHome, why.returningWithFood, 'foraging']
+        : [words.returningEmpty, why.returningEmpty, 'foraging'];
     case AntState.Storing:
-      return ant.cargo === Cargo.Food
-        ? [name, 'Несёт еду в одну из камер, где колония хранит запасы.', 'nest']
-        : ['Идёт в камеру', 'Дел пока нет — идёт в камеру отдохнуть.', 'worker'];
+      return ant.cargo === Cargo.Food ? [name, why.storing, 'nest'] : [words.toChamber, why.toChamber, 'worker'];
     case AntState.Unloading:
-      return [name, 'Кладёт ношу в камере и устраивается на отдых.', 'nest'];
+      return [name, why.unloading, 'nest'];
     case AntState.ToDig:
-      return [name, 'Колонии стало тесно, и она наметила новые ходы. Муравей идёт к ближайшему месту раскопок.', 'nest'];
+      return [name, why.toDig, 'nest'];
     case AntState.Digging:
-      return [name, 'Выкапывает клетку грунта. Потом вынесет комочек наружу.', 'nest'];
+      return [name, why.digging, 'nest'];
     case AntState.Hauling:
-      return [name, 'Несёт выкопанный грунт к выходу из гнезда.', 'nest'];
+      return [name, why.hauling, 'nest'];
     case AntState.Dumping:
-      return [name, 'Несёт грунт на край насыпи и бросит его там. Так у входа растёт холмик.', 'nest'];
+      return [name, why.dumping, 'nest'];
     case AntState.Eating:
-      return [name, 'Проголодался и идёт в кладовую. Одна единица еды восстанавливает 40 % энергии.', 'worker'];
+      return [name, why.eating, 'worker'];
     case AntState.Fetching:
-      return [name, 'Идёт в кладовую за едой для голодной королевы или личинки.', 'growth'];
+      return [name, why.fetching, 'growth'];
     case AntState.Feeding:
-      return [
-        name,
-        'Несёт еду тому, кто голоден. Королеву кормят первой, затем ту личинку, которая ждёт дольше всех.',
-        'growth',
-      ];
+      return [name, why.feeding, 'growth'];
     case AntState.Fighting:
-      return [name, 'Нападает на паука. Каждый муравей рядом с пауком понемногу отнимает у него силы.', 'enemies'];
+      return [name, why.fighting, 'enemies'];
     default:
       return [name, '', 'worker'];
   }
 }
 
 function explainMovement(movement: Movement): string {
+  const words = t().inspector.movement;
   switch (movement.kind) {
     case 'idle':
       return '';
     case 'target':
-      return 'Как идёт: прямо к цели.';
+      return words.target;
     case 'route': {
       const steps = movement.cells.length;
-      if (steps === 0) return 'Как идёт: уже на месте.';
-      return `Как идёт: кратчайшим путём, шаг за шагом туда, где до цели ближе. Осталось ${count(steps, 'клетка', 'клетки', 'клеток')}.`;
+      return steps === 0 ? words.arrived : words.route(steps);
     }
     case 'sensors': {
       const [left, ahead, right] = movement.readings;
-      const scent = movement.scent === 'food' ? '«к еде»' : '«домой»';
       const anything = movement.readings.some((r) => r.food || r.scent > 0);
       const decision = !anything
-        ? 'Запаха нет — блуждает наугад.'
+        ? words.noScent
         : movement.chosen === 0
-          ? 'Слева сильнее — поворачивает налево.'
+          ? words.turnsLeft
           : movement.chosen === 2
-            ? 'Справа сильнее — поворачивает направо.'
-            : 'Прямо не слабее — держит курс.';
-      return `Датчики запаха ${scent}: слева ${reading(left)}, прямо ${reading(ahead)}, справа ${reading(right)}. ${decision}`;
+            ? words.turnsRight
+            : words.keepsCourse;
+      return words.sensors(
+        movement.scent === 'food' ? words.scentFood : words.scentHome,
+        reading(left),
+        reading(ahead),
+        reading(right),
+        decision,
+      );
     }
   }
 }
 
 function reading(sensor: SensorReading): string {
-  if (sensor.blocked) return 'преграда';
-  if (sensor.food) return 'еда';
-  if (sensor.scent <= 0) return 'нет';
-  return sensor.scent.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const words = t().inspector.movement;
+  if (sensor.blocked) return words.blocked;
+  if (sensor.food) return words.food;
+  if (sensor.scent <= 0) return words.nothing;
+  return sensor.scent.toLocaleString(t().locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function describeQueen(queen: Queen): Card {
+  const { labels, queen: words } = t().inspector;
   const energy = queen.energy / QUEEN_MAX_ENERGY;
   return {
-    title: 'Королева',
-    role: 'Единственная в колонии откладывает яйца',
-    state: !queen.alive ? 'Мертва' : queen.hungry ? 'Голодна — ждёт, когда покормят' : 'Сыта',
-    why: queen.alive
-      ? 'Сама за едой не ходит — её кормят рабочие. Откладывает яйцо, когда сыта, в детской камере есть место и в кладовых хватает еды на каждого рабочего. Колонией она не управляет.'
-      : 'Королева умерла от голода. Новых яиц не будет, и колония угаснет, когда состарятся последние рабочие.',
+    title: words.title,
+    role: words.role,
+    state: !queen.alive ? words.dead : queen.hungry ? words.hungry : words.fed,
+    why: queen.alive ? words.whyAlive : words.whyDead,
     how: '',
     vitals: [
-      { label: 'Энергия', share: queen.alive ? energy : 0, low: energy < 0.2, text: queen.alive ? percent(energy) : '—' },
-      { label: 'Отложила', text: count(queen.eggsLaid, 'яйцо', 'яйца', 'яиц') },
+      { label: labels.energy, share: queen.alive ? energy : 0, low: energy < 0.2, text: queen.alive ? percent(energy) : '—' },
+      { label: labels.laid, text: t().count.eggs(queen.eggsLaid) },
     ],
     topic: 'colony',
     moves: false,
@@ -330,15 +320,16 @@ function describeQueen(queen: Queen): Card {
 }
 
 function describeBrood(item: Brood): Card {
+  const { labels, egg, larva, pupa, remaining } = t().inspector;
   if (!item.alive) {
+    // A pupa that is gone has become a worker; anything younger that is gone has starved.
     const grown = item.stage === BroodStage.Pupa;
+    const outcome = grown ? pupa.hatched : larva.starved;
     return {
-      title: grown ? 'Куколка' : 'Личинка',
+      title: grown ? pupa.title : larva.title,
       role: '',
-      state: grown ? 'Из куколки вышел рабочий' : 'Погибла от голода',
-      why: grown
-        ? 'Новый рабочий первые полтора дня проведёт в гнезде, а потом начнёт ходить за едой.'
-        : 'Её слишком долго не кормили. Так бывает, когда в кладовых пусто или не хватает рабочих в гнезде.',
+      state: outcome.state,
+      why: outcome.why,
       how: '',
       vitals: [],
       topic: 'growth',
@@ -347,12 +338,12 @@ function describeBrood(item: Brood): Card {
   }
   if (item.stage === BroodStage.Egg) {
     return {
-      title: 'Яйцо',
-      role: 'Первая стадия развития',
-      state: 'Созревает',
-      why: 'Яйцо не нужно кормить. Через 2 игровых часа из него выйдет личинка.',
+      title: egg.title,
+      role: egg.role,
+      state: egg.state,
+      why: egg.why,
       how: '',
-      vitals: [{ label: 'Развитие', share: item.age / EGG_TICKS, text: `осталось ${hours(EGG_TICKS - item.age)}` }],
+      vitals: [{ label: labels.development, share: item.age / EGG_TICKS, text: remaining(hours(EGG_TICKS - item.age)) }],
       topic: 'growth',
       moves: false,
     };
@@ -360,61 +351,47 @@ function describeBrood(item: Brood): Card {
   if (item.stage === BroodStage.Larva) {
     const hungry = item.hungry;
     return {
-      title: 'Личинка',
-      role: 'Вторая стадия: растёт, пока её кормят',
-      state: hungry ? (item.reserved ? 'Голодна — еду уже несут' : 'Голодна — ждёт еду') : 'Накормлена и растёт',
-      why: 'Сама есть не может — её кормят рабочие. Одной порции хватает на треть роста. Голодная личинка не растёт, а если не кормить её около 10 игровых часов — погибает.',
+      title: larva.title,
+      role: larva.role,
+      state: hungry ? (item.reserved ? larva.hungryServed : larva.hungryWaiting) : larva.fed,
+      why: larva.why,
       how: '',
       vitals: [
-        { label: 'Рост', share: item.growth / LARVA_TICKS, text: percent(item.growth / LARVA_TICKS) },
+        { label: labels.growth, share: item.growth / LARVA_TICKS, text: percent(item.growth / LARVA_TICKS) },
         hungry
-          ? {
-              label: 'Без еды',
-              share: item.hungryFor / LARVA_STARVES_AFTER,
-              low: true,
-              text: hours(item.hungryFor),
-            }
-          : { label: 'Сыта ещё', text: hours(item.fed) },
+          ? { label: labels.unfed, share: item.hungryFor / LARVA_STARVES_AFTER, low: true, text: hours(item.hungryFor) }
+          : { label: labels.fedFor, text: hours(item.fed) },
       ],
       topic: 'growth',
       moves: false,
     };
   }
   return {
-    title: 'Куколка',
-    role: 'Третья стадия: превращается во взрослого муравья',
-    state: 'Превращается',
-    why: 'Куколка не ест и не двигается. Через 3 игровых часа из неё выйдет новый рабочий.',
+    title: pupa.title,
+    role: pupa.role,
+    state: pupa.state,
+    why: pupa.why,
     how: '',
-    vitals: [{ label: 'Развитие', share: item.age / PUPA_TICKS, text: `осталось ${hours(PUPA_TICKS - item.age)}` }],
+    vitals: [{ label: labels.development, share: item.age / PUPA_TICKS, text: remaining(hours(PUPA_TICKS - item.age)) }],
     topic: 'growth',
     moves: false,
   };
 }
 
 function describeSpider(spider: Spider): Card {
+  const { labels, spider: words } = t().inspector;
   const health = Math.max(0, spider.health / SPIDER_HEALTH);
-  const state = !spider.alive
-    ? spider.health <= 0
-      ? 'Побеждён муравьями'
-      : 'Ушёл'
-    : spider.leaving > 0
-      ? 'Уходит'
-      : 'Охотится';
-  const why = !spider.alive
-    ? spider.health <= 0
-      ? 'Муравьи одолели его числом. То, что от него осталось, стало едой для колонии.'
-      : 'Паук ушёл сам: наелся, устал ждать или его прогнали ночь либо дождь.'
-    : 'Идёт к ближайшему муравью и хватает его, когда тот окажется рядом. Уйдёт, когда наестся, устанет ждать или когда стемнеет либо пойдёт дождь.';
+  // One that is no longer on the map was either worn down by the ants or walked away.
+  const outcome = spider.alive ? null : spider.health <= 0 ? words.defeated : words.gone;
   return {
-    title: 'Паук',
-    role: 'Хищник: охотится на муравьёв на поверхности',
-    state,
-    why,
+    title: words.title,
+    role: words.role,
+    state: outcome ? outcome.state : spider.leaving > 0 ? words.leaving : words.hunting,
+    why: outcome ? outcome.why : words.whyAlive,
     how: '',
     vitals: [
-      { label: 'Силы', share: health, low: health < 0.35, text: percent(health) },
-      { label: 'Съел', text: `${n(spider.eaten)} из ${n(SPIDER_APPETITE)}` },
+      { label: labels.strength, share: health, low: health < 0.35, text: percent(health) },
+      { label: labels.eaten, text: words.eaten(spider.eaten, SPIDER_APPETITE) },
     ],
     topic: 'enemies',
     moves: spider.alive,
@@ -422,19 +399,13 @@ function describeSpider(spider: Spider): Card {
 }
 
 function percent(share: number): string {
-  return `${Math.round(clamp(share) * 100)} %`;
-}
-
-function days(ticks: number): string {
-  return (ticks / TICKS_PER_DAY).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+  return t().inspector.percent(Math.round(clamp(share) * 100));
 }
 
 /** A span of game time in words: "40 мин", "2 ч 30 мин". */
 function hours(ticks: number): string {
   const minutes = Math.max(0, Math.round((ticks / TICKS_PER_HOUR) * 60));
-  if (minutes < 60) return `${minutes} мин`;
-  const rest = minutes % 60;
-  return rest === 0 ? `${Math.floor(minutes / 60)} ч` : `${Math.floor(minutes / 60)} ч ${rest} мин`;
+  return t().time.span(Math.floor(minutes / 60), minutes % 60);
 }
 
 function clamp(value: number): number {

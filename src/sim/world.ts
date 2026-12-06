@@ -26,7 +26,6 @@ export const Cell = {
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
 export interface CellInfo {
-  name: string;
   /** Ants can stand on it. */
   walkable: boolean;
   /** Ants can excavate it into a tunnel. */
@@ -34,16 +33,16 @@ export interface CellInfo {
 }
 
 export const CELL_INFO: readonly CellInfo[] = [
-  { name: 'Трава', walkable: true, diggable: false },
-  { name: 'Голая земля', walkable: true, diggable: false },
-  { name: 'Песок', walkable: true, diggable: false },
-  { name: 'Камень', walkable: false, diggable: false },
-  { name: 'Вода', walkable: false, diggable: false },
-  { name: 'Грунт', walkable: false, diggable: true },
-  { name: 'Туннель', walkable: true, diggable: false },
-  { name: 'Камера', walkable: true, diggable: false },
-  { name: 'Вход в гнездо', walkable: true, diggable: false },
-  { name: 'Насыпь муравейника', walkable: true, diggable: false },
+  { walkable: true, diggable: false },
+  { walkable: true, diggable: false },
+  { walkable: true, diggable: false },
+  { walkable: false, diggable: false },
+  { walkable: false, diggable: false },
+  { walkable: false, diggable: true },
+  { walkable: true, diggable: false },
+  { walkable: true, diggable: false },
+  { walkable: true, diggable: false },
+  { walkable: true, diggable: false },
 ];
 
 export class World {

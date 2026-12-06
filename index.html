@@ -1,23 +1,28 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Симулятор муравейника</title>
+    <title>Anthill Simulator</title>
   </head>
   <body>
+    <!--
+      The page carries no words of its own. Each element names its text by key (data-i18n for what
+      it says, data-i18n-title for its tooltip, data-i18n-label for screen readers), and the script
+      writes it in the language in force. The keys are listed in src/i18n/strings.ts.
+    -->
     <div id="app">
-      <canvas id="view" aria-label="Мир муравейника"></canvas>
+      <canvas id="view" data-i18n-label="canvasLabel"></canvas>
 
       <div class="top">
-        <div class="bar" role="toolbar" aria-label="Управление симуляцией">
+        <div class="bar" role="toolbar" data-i18n-label="toolbarLabel">
           <button
             id="btn-menu"
             class="icon"
             type="button"
             aria-haspopup="dialog"
-            aria-label="Меню"
-            title="Меню: новая симуляция, сохранить, загрузить (Esc)"
+            data-i18n-label="menu"
+            data-i18n-title="menuHint"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <rect x="2" y="3" width="12" height="2" rx="1" />
@@ -25,10 +30,10 @@
               <rect x="2" y="11" width="12" height="2" rx="1" />
             </svg>
           </button>
-          <span class="brand">Муравейник</span>
+          <span class="brand" data-i18n="brand"></span>
 
           <div class="group">
-            <button id="btn-pause" class="icon" type="button" title="Пауза (Пробел)" aria-label="Пауза">
+            <button id="btn-pause" class="icon" type="button">
               <svg class="when-running" viewBox="0 0 16 16" aria-hidden="true">
                 <rect x="3" y="2.5" width="3.6" height="11" rx="0.8" />
                 <rect x="9.4" y="2.5" width="3.6" height="11" rx="0.8" />
@@ -43,145 +48,154 @@
                 type="button"
                 aria-haspopup="true"
                 aria-expanded="false"
-                title="Скорость (клавиши 1–5; Shift + &gt; — быстрее, Shift + &lt; — медленнее)"
+                data-i18n-title="speedHint"
               ></button>
-              <div class="popover speeds" id="speed-menu" role="menu" aria-label="Скорость" hidden></div>
+              <div class="popover speeds" id="speed-menu" role="menu" data-i18n-label="speed" hidden></div>
             </div>
           </div>
 
-          <div class="seg" id="layer" role="group" aria-label="Слой" title="Переключить слой (Tab или L)">
-            <button type="button" data-layer="0">Поверхность</button>
-            <button type="button" data-layer="1">Под землёй</button>
+          <div class="seg" id="layer" role="group" data-i18n-label="layer" data-i18n-title="layerHint">
+            <button type="button" data-layer="0" data-i18n="surface"></button>
+            <button type="button" data-layer="1" data-i18n="underground"></button>
           </div>
 
           <div class="group">
-            <span class="label">Следы</span>
-            <div class="seg" role="group" aria-label="Следы">
-              <button id="btn-food-trail" type="button" title="Показать запах, ведущий к еде (T)">
-                <i class="swatch food-trail"></i>К еде
+            <span class="label" data-i18n="trails"></span>
+            <div class="seg" role="group" data-i18n-label="trails">
+              <button id="btn-food-trail" type="button" data-i18n-title="foodTrailHint">
+                <i class="swatch food-trail"></i><span data-i18n="foodTrail"></span>
               </button>
-              <button id="btn-home-trail" type="button" title="Показать запах, ведущий домой (H)">
-                <i class="swatch home-trail"></i>Домой
+              <button id="btn-home-trail" type="button" data-i18n-title="homeTrailHint">
+                <i class="swatch home-trail"></i><span data-i18n="homeTrail"></span>
               </button>
-            </div>
-          </div>
-
-          <div class="group">
-            <span class="label">Щелчок</span>
-            <div class="seg" id="tool" role="group" aria-label="Что делает щелчок по карте">
-              <button type="button" data-tool="inspect" title="Щелчок по муравью показывает, чем он занят (I)">
-                Осмотр
-              </button>
-              <button type="button" data-tool="food" title="Щелчок по земле бросает еду (E)">Еда</button>
-              <button type="button" data-tool="rock" title="Щелчок по земле кладёт камень, который муравьям придётся обходить (R)">
-                Камень
-              </button>
-              <button type="button" data-tool="clear" title="Щелчок по камню убирает его (X)">Убрать камень</button>
-              <button type="button" data-tool="spider" title="Щелчок по земле выпускает туда паука (P)">Паук</button>
             </div>
           </div>
 
           <div class="group">
-            <span class="label">Погода</span>
-            <button
-              id="btn-rain"
-              type="button"
-              aria-pressed="false"
-              title="Включить или выключить дождь. Кнопка подсвечена, пока дождь идёт"
-            >
-              Дождь
-            </button>
+            <span class="label" data-i18n="click"></span>
+            <div class="seg" id="tool" role="group" data-i18n-label="clickLabel">
+              <button type="button" data-tool="inspect" data-i18n="inspect" data-i18n-title="inspectHint"></button>
+              <button type="button" data-tool="food" data-i18n="food" data-i18n-title="foodHint"></button>
+              <button type="button" data-tool="rock" data-i18n="rock" data-i18n-title="rockHint"></button>
+              <button type="button" data-tool="clear" data-i18n="clearRock" data-i18n-title="clearRockHint"></button>
+              <button type="button" data-tool="spider" data-i18n="spider" data-i18n-title="spiderHint"></button>
+            </div>
           </div>
 
-          <button id="btn-fit" type="button" title="Показать всю карту (F)">Вся карта</button>
-          <button id="btn-charts" type="button" title="Как менялись население и запасы еды (C)">Графики</button>
-          <button id="btn-guide" type="button" title="Как всё устроено и как это бывает в природе (G)">
-            Справочник
-          </button>
+          <div class="group">
+            <span class="label" data-i18n="weather"></span>
+            <button id="btn-rain" type="button" aria-pressed="false" data-i18n="rain" data-i18n-title="rainHint"></button>
+          </div>
+
+          <button id="btn-fit" type="button" data-i18n="fit" data-i18n-title="fitHint"></button>
+          <button id="btn-charts" type="button" data-i18n="charts" data-i18n-title="chartsHint"></button>
+          <button id="btn-guide" type="button" data-i18n="guide" data-i18n-title="guideHint"></button>
         </div>
 
         <div class="side">
-        <aside class="panel" aria-label="Колония">
-          <h2>Колония</h2>
+        <aside class="panel" data-i18n-label="colony">
+          <h2 data-i18n="colony"></h2>
           <p id="col-alert" class="alert" hidden></p>
           <dl>
-            <dt>Королева</dt>
+            <dt data-i18n="queen"></dt>
             <dd>
               <b id="col-queen"></b>
               <i class="meter" aria-hidden="true"><i id="col-queen-meter"></i></i>
               <small id="col-queen-detail"></small>
             </dd>
-            <dt>Рабочие</dt>
+            <dt data-i18n="workers"></dt>
             <dd><b id="col-workers"></b><small id="col-workers-detail"></small></dd>
-            <dt>Яйца</dt>
+            <dt data-i18n="eggs"></dt>
             <dd><b id="col-eggs"></b></dd>
-            <dt>Личинки</dt>
+            <dt data-i18n="larvae"></dt>
             <dd><b id="col-larvae"></b></dd>
-            <dt>Куколки</dt>
+            <dt data-i18n="pupae"></dt>
             <dd><b id="col-pupae"></b></dd>
-            <dt>Еда</dt>
+            <dt data-i18n="food"></dt>
             <dd><b id="col-food"></b><small id="col-food-detail"></small></dd>
-            <dt>Гнездо</dt>
+            <dt data-i18n="nest"></dt>
             <dd><b id="col-nest"></b><small id="col-nest-detail"></small></dd>
-            <dt>Родилось</dt>
+            <dt data-i18n="born"></dt>
             <dd><b id="col-born"></b><small id="col-born-detail"></small></dd>
-            <dt>Погибло</dt>
+            <dt data-i18n="died"></dt>
             <dd><b id="col-died"></b><small id="col-died-detail"></small></dd>
-            <dt>Пауки</dt>
+            <dt data-i18n="spiders"></dt>
             <dd><b id="col-spiders"></b><small id="col-spiders-detail"></small></dd>
           </dl>
         </aside>
-        <aside class="panel card" id="inspector" aria-label="Осмотр" hidden></aside>
+        <aside class="panel card" id="inspector" data-i18n-label="inspector" hidden></aside>
         </div>
       </div>
 
-      <aside class="guide" id="guide" aria-label="Справочник" hidden></aside>
+      <aside class="guide" id="guide" data-i18n-label="guide" hidden></aside>
 
-      <aside class="charts" id="charts" aria-label="Графики" hidden></aside>
+      <aside class="charts" id="charts" data-i18n-label="charts" hidden></aside>
 
       <div class="overlay" id="menu" hidden>
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
           <header>
-            <button class="back" id="btn-menu-back" type="button" title="Назад (Esc)" aria-label="Назад" hidden>
+            <button
+              class="back"
+              id="btn-menu-back"
+              type="button"
+              data-i18n-title="backHint"
+              data-i18n-label="back"
+              hidden
+            >
               <svg viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M10.3 2.7a.9.9 0 0 1 0 1.3L6.3 8l4 4a.9.9 0 1 1-1.3 1.3L4.4 8.6a.9.9 0 0 1 0-1.3L9 2.7a.9.9 0 0 1 1.3 0z" />
               </svg>
             </button>
-            <h2 id="menu-title">Меню</h2>
-            <button class="close" id="btn-menu-close" type="button" title="Закрыть меню" aria-label="Закрыть меню">×</button>
+            <h2 id="menu-title"></h2>
+            <button
+              class="close"
+              id="btn-menu-close"
+              type="button"
+              data-i18n-title="closeMenu"
+              data-i18n-label="closeMenu"
+            >
+              ×
+            </button>
           </header>
 
           <div class="page" data-page="main">
             <div class="items">
-              <button id="btn-resume" type="button">Продолжить</button>
-              <button id="btn-new" class="more" type="button">Новая симуляция</button>
-              <button id="btn-save-browser" type="button">Сохранить</button>
-              <button id="btn-load" class="more" type="button">Загрузить<span class="count" id="save-count" hidden></span></button>
+              <button id="btn-resume" type="button" data-i18n="resume"></button>
+              <button id="btn-new" class="more" type="button" data-i18n="newSimulation"></button>
+              <button id="btn-save-browser" type="button" data-i18n="save"></button>
+              <button id="btn-load" class="more" type="button">
+                <span data-i18n="load"></span><span class="count" id="save-count" hidden></span>
+              </button>
             </div>
-            <p class="note">Пока меню открыто, симуляция стоит на паузе.</p>
+            <div class="language">
+              <span class="label" data-i18n="language"></span>
+              <div class="seg" id="language" role="group" data-i18n-label="language"></div>
+            </div>
+            <p class="note" data-i18n="pausedNote"></p>
           </div>
 
           <div class="page" data-page="new" hidden>
             <div class="items">
-              <button id="btn-random" type="button">Новая карта<small>Случайная карта, с первого дня</small></button>
-              <button id="btn-restart" type="button">Та же карта<small>Эта же карта, с первого дня</small></button>
+              <button id="btn-random" type="button">
+                <span data-i18n="newMap"></span><small data-i18n="newMapDetail"></small>
+              </button>
+              <button id="btn-restart" type="button">
+                <span data-i18n="sameMap"></span><small data-i18n="sameMapDetail"></small>
+              </button>
             </div>
-            <p class="note">Текущая симуляция будет заменена. Чтобы не потерять колонию, сначала сохраните её.</p>
+            <p class="note" data-i18n="replaceNote"></p>
           </div>
 
           <div class="page" data-page="load" hidden>
-            <ul class="saves" id="save-list" aria-label="Сохранения в браузере" hidden></ul>
-            <p class="note empty" id="save-none">Сохранений в этом браузере пока нет.</p>
+            <ul class="saves" id="save-list" data-i18n-label="savesLabel" hidden></ul>
+            <p class="note empty" id="save-none" data-i18n="noSaves"></p>
             <div class="items">
               <button id="btn-load-file" type="button">
-                Открыть файл сохранения…<small>Продолжить симуляцию из скачанного файла</small>
+                <span data-i18n="openFile"></span><small data-i18n="openFileDetail"></small>
               </button>
             </div>
             <input id="save-file" type="file" accept=".json,application/json" hidden />
-            <p class="note" id="save-note" hidden>
-              Сохранения лежат в этом браузере и пропадут, если очистить его данные. Любое можно скачать файлом — про
-              запас или чтобы открыть на другом компьютере.
-            </p>
+            <p class="note" id="save-note" data-i18n="savesNote" hidden></p>
           </div>
         </section>
       </div>
@@ -197,7 +211,7 @@
         <span id="hud-cell"></span>
       </div>
 
-      <div class="help">Тяните, чтобы двигать карту · колесо — масштаб · щелчок по муравью — осмотр · Tab — сменить слой · G — справочник · C — графики · Esc — меню</div>
+      <div class="help" data-i18n="help"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

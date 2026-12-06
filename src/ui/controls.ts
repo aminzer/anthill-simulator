@@ -1,6 +1,6 @@
 import { SPEEDS } from '../config';
 import type { Layer } from '../sim/world';
-import { count, n } from './format';
+import { n, t } from '../i18n';
 
 /** What a click on the map does: look at a creature, drop food, put down a boulder, take one away or let a spider loose. */
 export type Tool = 'inspect' | 'food' | 'rock' | 'clear' | 'spider';
@@ -93,6 +93,8 @@ export class Controls {
   private readonly speedButton = el<HTMLButtonElement>('btn-speed');
   private readonly speedMenu = new Dropdown(this.speedButton, el('speed-menu'));
   private readonly speedItems: HTMLButtonElement[] = [];
+  private readonly speedKeys: HTMLElement[] = [];
+  private paused = false;
   private readonly layerButtons: HTMLButtonElement[];
   private readonly toolButtons: HTMLButtonElement[];
   private readonly guideButton = el<HTMLButtonElement>('btn-guide');
@@ -134,7 +136,7 @@ export class Controls {
       item.type = 'button';
       item.setAttribute('role', 'menuitemradio');
       const key = document.createElement('small');
-      key.textContent = `клавиша ${index + 1}`;
+      this.speedKeys.push(key);
       item.append(`${speed}×`, key);
       item.addEventListener('click', () => {
         this.speedMenu.set(false);
@@ -167,13 +169,25 @@ export class Controls {
       const button = event.target instanceof Element ? event.target.closest('button') : null;
       if (event instanceof MouseEvent && event.detail > 0 && button) button.blur();
     });
+
+    this.localize();
+  }
+
+  /**
+   * Puts the words that are written once into the language in force. Everything else here
+   * is written afresh each time its figures are shown.
+   */
+  localize(): void {
+    this.speedKeys.forEach((key, index) => setText(key, t().controls.speedKey(index + 1)));
+    this.setPaused(this.paused);
   }
 
   setPaused(paused: boolean): void {
+    this.paused = paused;
     // The icon is swapped in the stylesheet; here only the words that go with it.
-    const label = paused ? 'Продолжить' : 'Пауза';
-    this.pauseButton.title = `${label} (Пробел)`;
-    this.pauseButton.setAttribute('aria-label', label);
+    const words = t().controls;
+    this.pauseButton.title = paused ? words.resumeHint : words.pauseHint;
+    this.pauseButton.setAttribute('aria-label', paused ? words.resume : words.pause);
     this.pauseButton.setAttribute('aria-pressed', String(paused));
   }
 
@@ -231,84 +245,81 @@ export class Controls {
 
   setColony(c: ColonySnapshot): void {
     const rows = this.rows;
-    const brood = c.eggs + c.larvae + c.pupae;
+    const { count, colony: words } = t();
+    const young = c.eggs + c.larvae + c.pupae;
 
     setText(
       this.colony,
-      `${count(c.workers, 'муравей', 'муравья', 'муравьёв')} · ${count(c.eggs, 'яйцо', 'яйца', 'яиц')} · ` +
-        `${count(c.larvae, 'личинка', 'личинки', 'личинок')} · ${count(c.pupae, 'куколка', 'куколки', 'куколок')} · ` +
-        `запас еды: ${n(c.foodStored)}`,
+      [
+        count.ants(c.workers),
+        count.eggs(c.eggs),
+        count.larvae(c.larvae),
+        count.pupae(c.pupae),
+        words.statusFood(c.foodStored),
+      ].join(' · '),
     );
 
     const queen = c.queen;
     let alert = '';
     if (queen) {
       const state = !queen.alive
-        ? 'Мертва'
+        ? words.queenDead
         : queen.energy < QUEEN_STARVING_BELOW
-          ? 'Голодает'
+          ? words.queenStarving
           : queen.hungry
-            ? 'Голодна'
-            : 'Сыта';
-      setRow(rows.queen, state, `отложено яиц: ${n(queen.eggsLaid)}`);
+            ? words.queenHungry
+            : words.queenFed;
+      setRow(rows.queen, state, words.eggsLaid(queen.eggsLaid));
       const share = queen.alive ? Math.max(0, Math.min(1, queen.energy)) : 0;
       this.queenMeter.style.width = `${Math.round(share * 100)}%`;
       this.queenMeter.classList.toggle('low', share < QUEEN_STARVING_BELOW);
-      if (!queen.alive) {
-        alert =
-          c.workers + brood === 0
-            ? 'Колония вымерла.'
-            : 'Королева погибла. Новых яиц не будет, и колония постепенно угаснет.';
-      }
+      if (!queen.alive) alert = c.workers + young === 0 ? words.alertColonyDead : words.alertQueenDead;
     } else {
-      setRow(rows.queen, 'Нет', '');
+      setRow(rows.queen, words.none, '');
       this.queenMeter.style.width = '0%';
     }
     const spider = c.spider;
-    if (alert === '' && spider && !spider.leaving) alert = 'Паук охотится на муравьёв.';
+    if (alert === '' && spider && !spider.leaving) alert = words.alertSpider;
     setText(this.alert, alert);
     this.alert.hidden = alert === '';
 
-    setRow(
-      rows.workers,
-      n(c.workers),
-      `снаружи: ${n(c.outside)} · копают: ${n(c.digging)} · кормят: ${n(c.nursing)}`,
-    );
+    setRow(rows.workers, n(c.workers), words.workersDetail(c.outside, c.digging, c.nursing));
     setText(this.eggs, n(c.eggs));
     setText(this.larvae, n(c.larvae));
     setText(this.pupae, n(c.pupae));
-    setRow(rows.food, `${n(c.foodStored)} в запасе`, `${n(c.foodOnMap)} на карте`);
-    setRow(
-      rows.nest,
-      count(c.nestArea, 'клетка', 'клетки', 'клеток'),
-      count(c.chambers, 'камера', 'камеры', 'камер'),
-    );
-    setRow(rows.born, n(c.born), c.broodLost > 0 ? `личинок погибло от голода: ${n(c.broodLost)}` : '');
+    setRow(rows.food, words.foodStored(c.foodStored), words.foodOnMap(c.foodOnMap));
+    setRow(rows.nest, count.cells(c.nestArea), count.chambers(c.chambers));
+    setRow(rows.born, n(c.born), c.broodLost > 0 ? words.larvaeStarved(c.broodLost) : '');
     setRow(
       rows.died,
       n(c.diedOfAge + c.starved + c.killed),
-      `от старости: ${n(c.diedOfAge)} · от голода: ${n(c.starved)} · от пауков: ${n(c.killed)}`,
+      words.diedDetail(c.diedOfAge, c.starved, c.killed),
     );
     setRow(
       rows.spiders,
-      !spider ? 'Нет' : spider.leaving ? 'Уходит' : `Охотится, силы ${Math.round(spider.health * 100)}%`,
-      c.spidersKilled > 0 ? `побеждено: ${n(c.spidersKilled)}` : '',
+      !spider
+        ? words.none
+        : spider.leaving
+          ? words.spiderLeaving
+          : words.spiderHunting(Math.round(spider.health * 100)),
+      c.spidersKilled > 0 ? words.spidersDefeated(c.spidersKilled) : '',
     );
   }
 
   /** Says what time of day it is and what the weather is doing. */
   setSky(sky: SkySnapshot): void {
-    const phase = sky.night ? 'Ночь' : sky.light >= 1 ? 'День' : sky.timeOfDay < 0.5 ? 'Рассвет' : 'Сумерки';
-    setText(this.sky, `${phase}, ${sky.raining ? 'дождь' : 'ясно'}`);
+    const words = t().controls;
+    const phase = sky.night ? words.night : sky.light >= 1 ? words.day : sky.timeOfDay < 0.5 ? words.dawn : words.dusk;
+    setText(this.sky, `${phase}, ${sky.raining ? words.rain : words.clear}`);
   }
 
   setClock(day: number, clock: string, tick: number): void {
-    setText(this.clock, `День ${day} · ${clock}`);
-    setText(this.tick, `тик ${tick}`);
+    setText(this.clock, t().time.dayClock(day, clock));
+    setText(this.tick, t().controls.tick(tick));
   }
 
   setPerf(fps: number, ticksPerSecond: number): void {
-    setText(this.perf, `${Math.round(fps)} кадр/с · ${Math.round(ticksPerSecond)} тик/с`);
+    setText(this.perf, t().controls.perf(Math.round(fps), Math.round(ticksPerSecond)));
   }
 
   setCell(text: string): void {

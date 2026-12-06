@@ -1,17 +1,7 @@
-/**
- * A piece of a chapter: a paragraph about real ants, or a tip — something to try in the
- * simulator, or a word on where the simulator is simpler than the real thing.
- */
-export type Passage = string | { tip: string };
+import type { Topic } from './strings';
 
-/** One chapter of the built-in guide. It is about how real ants live; the simulator comes in only as tips. */
-export interface Topic {
-  id: string;
-  title: string;
-  body: Passage[];
-}
-
-export const TOPICS: Topic[] = [
+/** The guide in Russian. The English one follows it chapter for chapter and passage for passage. */
+export const GUIDE_RU: Topic[] = [
   {
     id: 'overview',
     title: 'Муравейник снаружи и внутри',

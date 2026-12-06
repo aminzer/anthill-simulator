@@ -654,6 +654,18 @@ input:focus-visible {
   transform: translateY(-50%) rotate(45deg);
 }
 
+/* The choice of language, set apart under the items of the first level. */
+.language {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--panel-border);
+  font-size: 13px;
+}
+
 /* How many saves there are to choose from. */
 .items .count {
   position: absolute;
