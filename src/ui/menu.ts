@@ -1,8 +1,6 @@
 /** How long a delete button waits for the second click that confirms it. */
 const CONFIRM_MS = 4000;
 
-const PLAY_ICON =
-  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 2.6v10.8a0.7 0.7 0 0 0 1.06 0.6l8.6-5.4a0.7 0.7 0 0 0 0-1.2l-8.6-5.4a0.7 0.7 0 0 0-1.06 0.6z"/></svg>';
 const DOWNLOAD_ICON =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5a.75.75 0 0 1 .75.75v6.1l2-2a.75.75 0 1 1 1.06 1.06l-3.28 3.28a.75.75 0 0 1-1.06 0L4.19 7.41a.75.75 0 0 1 1.06-1.06l2 2v-6.1A.75.75 0 0 1 8 1.5zM2.75 11a.75.75 0 0 1 .75.75V13h9v-1.25a.75.75 0 0 1 1.5 0v1.5c0 .7-.55 1.25-1.25 1.25h-9.5C2.55 14.5 2 13.95 2 13.25v-1.5a.75.75 0 0 1 .75-.75z"/></svg>';
 const DELETE_ICON =
@@ -13,39 +11,49 @@ export interface SaveRow {
   id: string;
   /** The moment of the run that was saved, and how the colony stood. */
   title: string;
-  /** The world's key and when the save was made. */
+  /** When the save was made. */
   detail: string;
 }
 
 export interface MenuHandlers {
   /** The menu opened or closed. */
   toggled(open: boolean): void;
-  /** Keep the world on screen as a new save. */
+  /** Keep the simulation on screen as a new save. */
   save(): void;
   load(id: string): void;
   /** Hand a save to the user as a file. */
   download(id: string): void;
   remove(id: string): void;
   loadFromFile(file: File): void;
-  /** A new world from a key the user typed. */
-  generate(key: string): void;
-  /** A new world from a key picked at random. */
+  /** A new simulation on a map picked at random. */
   random(): void;
-  /** The world on screen again, from its first day. */
+  /** The map on screen again, from its first day. */
   restart(): void;
 }
 
+/** The levels of the menu: the short list it opens on, and what two of its items lead to. */
+type Page = 'main' | 'new' | 'load';
+
+const PAGE_TITLES: Record<Page, string> = {
+  main: 'Меню',
+  new: 'Новая симуляция',
+  load: 'Загрузить',
+};
+
 /**
- * The main menu: saving, loading and starting a new world. It covers the whole page,
- * and nothing under it can be reached until it is closed.
+ * The main menu: starting a new simulation, saving and loading. It opens on a short list;
+ * the details of an item are one level down. It covers the whole page, and nothing under
+ * it can be reached until it is closed.
  */
 export class Menu {
   private readonly root: HTMLElement;
   private readonly dialog: HTMLElement;
   private readonly handlers: MenuHandlers;
-  private readonly seed = el('menu-seed');
-  private readonly keyInput = el<HTMLInputElement>('seed');
-  private readonly createButton = el<HTMLButtonElement>('btn-generate');
+  private readonly title = el('menu-title');
+  private readonly backButton = el('btn-menu-back');
+  private readonly pages: HTMLElement[];
+  private page: Page = 'main';
+  private readonly saveCount = el('save-count');
   private readonly saveList = el('save-list');
   private readonly noSaves = el('save-none');
   private readonly savesNote = el('save-note');
@@ -57,13 +65,18 @@ export class Menu {
     this.root = root;
     this.handlers = handlers;
     this.dialog = root.querySelector('[role="dialog"]') as HTMLElement;
+    this.pages = Array.from(root.querySelectorAll<HTMLElement>('[data-page]'));
 
     el('btn-menu-close').addEventListener('click', () => this.close());
+    this.backButton.addEventListener('click', () => this.show('main'));
     // A press on the dimmed page around the menu closes it.
     root.addEventListener('pointerdown', (event) => {
       if (event.target === root) this.close();
     });
 
+    el('btn-resume').addEventListener('click', () => this.close());
+    el('btn-new').addEventListener('click', () => this.show('new'));
+    el('btn-load').addEventListener('click', () => this.show('load'));
     el('btn-save-browser').addEventListener('click', () => handlers.save());
     const fileInput = el<HTMLInputElement>('save-file');
     el('btn-load-file').addEventListener('click', () => fileInput.click());
@@ -76,25 +89,17 @@ export class Menu {
 
     el('btn-random').addEventListener('click', () => handlers.random());
     el('btn-restart').addEventListener('click', () => handlers.restart());
-    this.keyInput.addEventListener('input', () => this.showKeyState());
-    el<HTMLFormElement>('key-form').addEventListener('submit', (event) => {
-      event.preventDefault();
-      const key = this.keyInput.value.trim();
-      if (key !== '') handlers.generate(key);
-    });
   }
 
   get isOpen(): boolean {
     return !this.root.hasAttribute('hidden');
   }
 
+  /** Opens the menu, always on its first level. */
   open(): void {
     if (this.isOpen) return;
-    this.keyInput.value = '';
-    this.showKeyState();
     this.setOpen(true);
-    // Focus goes to the menu itself, so that Space or Enter does not press the button that opened it.
-    this.dialog.focus();
+    this.show('main');
   }
 
   close(): void {
@@ -108,14 +113,17 @@ export class Menu {
     else this.open();
   }
 
-  /** Shows the key of the world on screen. */
-  setSeed(seed: number): void {
-    setText(this.seed, String(seed));
+  /** One step out: from a deeper level to the first one, from the first one out of the menu. */
+  back(): void {
+    if (this.page === 'main') this.close();
+    else this.show('main');
   }
 
   /** Lists the saves kept in the browser, in the order given. */
   setSaves(saves: readonly SaveRow[]): void {
     this.arm(null);
+    setText(this.saveCount, String(saves.length));
+    this.saveCount.hidden = saves.length === 0;
     this.saveList.replaceChildren(...saves.map((save) => this.row(save)));
     this.saveList.hidden = saves.length === 0;
     this.noSaves.hidden = saves.length > 0;
@@ -125,22 +133,17 @@ export class Menu {
   private row(save: SaveRow): HTMLElement {
     const item = document.createElement('li');
 
-    const what = document.createElement('div');
+    // The description of a save is itself the button that carries on from it.
+    const what = document.createElement('button');
+    what.type = 'button';
     what.className = 'what';
+    what.title = 'Продолжить с этого сохранения';
     const title = document.createElement('b');
     title.textContent = save.title;
     const detail = document.createElement('small');
     detail.textContent = save.detail;
     what.append(title, detail);
-
-    // An icon, not a word: the Russian for "load" also means "download", which is the button next to it.
-    const load = document.createElement('button');
-    load.type = 'button';
-    load.className = 'tool play';
-    load.innerHTML = PLAY_ICON;
-    load.title = 'Продолжить с этого сохранения';
-    load.setAttribute('aria-label', 'Продолжить с этого сохранения');
-    load.addEventListener('click', () => this.handlers.load(save.id));
+    what.addEventListener('click', () => this.handlers.load(save.id));
 
     const download = document.createElement('button');
     download.type = 'button';
@@ -166,7 +169,7 @@ export class Menu {
       }
     });
 
-    item.append(what, load, download, remove);
+    item.append(what, download, remove);
     return item;
   }
 
@@ -194,8 +197,15 @@ export class Menu {
     this.handlers.toggled(open);
   }
 
-  private showKeyState(): void {
-    this.createButton.disabled = this.keyInput.value.trim() === '';
+  private show(page: Page): void {
+    this.arm(null);
+    this.page = page;
+    for (const section of this.pages) section.hidden = section.dataset.page !== page;
+    setText(this.title, PAGE_TITLES[page]);
+    this.backButton.hidden = page === 'main';
+    // Focus goes to the menu itself: the button just pressed may be gone from view, and
+    // Space or Enter must not press whatever happens to stand in its place.
+    this.dialog.focus();
   }
 }
 

@@ -17,7 +17,7 @@
             type="button"
             aria-haspopup="dialog"
             aria-label="Меню"
-            title="Меню: сохранения и новый мир (Esc)"
+            title="Меню: новая симуляция, сохранить, загрузить (Esc)"
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               <rect x="2" y="3" width="12" height="2" rx="1" />
@@ -142,48 +142,47 @@
       <div class="overlay" id="menu" hidden>
         <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
           <header>
+            <button class="back" id="btn-menu-back" type="button" title="Назад (Esc)" aria-label="Назад" hidden>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M10.3 2.7a.9.9 0 0 1 0 1.3L6.3 8l4 4a.9.9 0 1 1-1.3 1.3L4.4 8.6a.9.9 0 0 1 0-1.3L9 2.7a.9.9 0 0 1 1.3 0z" />
+              </svg>
+            </button>
             <h2 id="menu-title">Меню</h2>
-            <button class="close" id="btn-menu-close" type="button" title="Закрыть (Esc)" aria-label="Закрыть">×</button>
+            <button class="close" id="btn-menu-close" type="button" title="Закрыть меню" aria-label="Закрыть меню">×</button>
           </header>
-          <p class="note">Пока меню открыто, симуляция стоит на паузе.</p>
 
-          <h3>Сохранения</h3>
-          <div class="choices">
-            <button id="btn-save-browser" type="button">
-              Сохранить мир<small>Новое сохранение в этом браузере; прежние остаются</small>
-            </button>
-            <button id="btn-load-file" type="button">
-              Открыть файл сохранения…<small>Продолжить мир из скачанного файла</small>
-            </button>
-            <input id="save-file" type="file" accept=".json,application/json" hidden />
-          </div>
-          <ul class="saves" id="save-list" aria-label="Сохранения в браузере" hidden></ul>
-          <p class="note" id="save-none">Сохранений пока нет.</p>
-          <p class="note" id="save-note" hidden>
-            Сохранения лежат в этом браузере и пропадут, если очистить его данные. Любое можно скачать файлом — про
-            запас или чтобы открыть на другом компьютере.
-          </p>
-
-          <h3>Новый мир</h3>
-          <p>
-            Каждый мир вырастает из <b>ключа генерации</b> — числа или слова. Ключ определяет карту и место гнезда, от
-            него же зависят погода и прочие случайности. Один и тот же ключ всегда даёт один и тот же мир, поэтому
-            ключом можно поделиться.
-          </p>
-          <p class="current">Ключ этого мира: <b id="menu-seed"></b><small>Он же стоит в адресной строке — ссылка откроет этот же мир</small></p>
-          <div class="choices">
-            <button id="btn-random" type="button">Случайный мир<small>Новая карта с новым ключом</small></button>
-            <button id="btn-restart" type="button">Начать этот мир заново<small>Та же карта, с первого дня</small></button>
-          </div>
-          <form class="key" id="key-form">
-            <label for="seed">Мир по своему ключу</label>
-            <div>
-              <input id="seed" type="text" maxlength="40" spellcheck="false" autocomplete="off" placeholder="Число или слово" />
-              <button id="btn-generate" type="submit">Создать мир</button>
+          <div class="page" data-page="main">
+            <div class="items">
+              <button id="btn-resume" type="button">Продолжить</button>
+              <button id="btn-new" class="more" type="button">Новая симуляция</button>
+              <button id="btn-save-browser" type="button">Сохранить</button>
+              <button id="btn-load" class="more" type="button">Загрузить<span class="count" id="save-count" hidden></span></button>
             </div>
-            <small>Слово превращается в число — именно оно и станет ключом мира.</small>
-          </form>
-          <p class="note">Новый мир заменяет текущий. Чтобы не потерять колонию, сначала сохраните её.</p>
+            <p class="note">Пока меню открыто, симуляция стоит на паузе.</p>
+          </div>
+
+          <div class="page" data-page="new" hidden>
+            <div class="items">
+              <button id="btn-random" type="button">Новая карта<small>Случайная карта, с первого дня</small></button>
+              <button id="btn-restart" type="button">Та же карта<small>Эта же карта, с первого дня</small></button>
+            </div>
+            <p class="note">Текущая симуляция будет заменена. Чтобы не потерять колонию, сначала сохраните её.</p>
+          </div>
+
+          <div class="page" data-page="load" hidden>
+            <ul class="saves" id="save-list" aria-label="Сохранения в браузере" hidden></ul>
+            <p class="note empty" id="save-none">Сохранений в этом браузере пока нет.</p>
+            <div class="items">
+              <button id="btn-load-file" type="button">
+                Открыть файл сохранения…<small>Продолжить симуляцию из скачанного файла</small>
+              </button>
+            </div>
+            <input id="save-file" type="file" accept=".json,application/json" hidden />
+            <p class="note" id="save-note" hidden>
+              Сохранения лежат в этом браузере и пропадут, если очистить его данные. Любое можно скачать файлом — про
+              запас или чтобы открыть на другом компьютере.
+            </p>
+          </div>
         </section>
       </div>
 

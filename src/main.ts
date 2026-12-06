@@ -6,7 +6,7 @@ import { Fate } from './sim/ant';
 import { BroodStage } from './sim/colony';
 import { describeMovement, pick, stillThere, type Movement, type Selection } from './sim/inspect';
 import { QUEEN_MAX_ENERGY, SPIDER_HEALTH } from './sim/params';
-import { parseSeed, randomSeed } from './sim/rng';
+import { randomSeed } from './sim/rng';
 import { loadSimulation, SaveError, saveSimulation } from './sim/save';
 import { clockOf, dayOf, Simulation } from './sim/simulation';
 import { spawnSpider } from './sim/spiders';
@@ -32,8 +32,8 @@ const PICK_RADIUS_PX = 14;
 const FOLLOW_EASING = 0.16;
 /** No more spiders than this at once, however many the user tries to let loose. */
 const MAX_SPIDERS = 3;
-/** The address-bar parameter that carries the world's seed, so a link reopens the same world. */
-const SEED_PARAM = 'generation-key';
+/** The address-bar parameter that used to carry the world's seed. Nothing reads it any more. */
+const OLD_SEED_PARAM = 'generation-key';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const camera = new Camera(WORLD_WIDTH, WORLD_HEIGHT);
@@ -43,7 +43,7 @@ const stepper = new FixedStepper(1000 / TICKS_PER_SECOND);
 /** The saves kept in the browser. */
 const saves = new SaveShelf(browserStore());
 
-let sim = new Simulation(seedFromUrl() ?? randomSeed());
+let sim = new Simulation(randomSeed());
 let paused = false;
 let speedIndex = 0;
 let layer: Layer = Layer.Surface;
@@ -80,7 +80,6 @@ const menu = new Menu(document.getElementById('menu') as HTMLElement, {
   download: downloadSave,
   remove: deleteSave,
   loadFromFile,
-  generate: (key) => newWorld(parseSeed(key)),
   random: () => newWorld(randomSeed()),
   restart: () => newWorld(sim.seed),
 });
@@ -108,10 +107,10 @@ const updateHeldKeys = attachInput(canvas, camera, {
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
   dismiss: () => {
-    // Escape closes one thing at a time: the list of speeds, the menu, the guide, then the
-    // selection. With nothing left to close, it opens the menu.
+    // Escape closes one thing at a time: the list of speeds, the menu (level by level), the
+    // guide, then the selection. With nothing left to close, it opens the menu.
     if (controls.closeSpeedMenu()) return;
-    if (menu.isOpen) menu.close();
+    if (menu.isOpen) menu.back();
     else if (guide.isOpen) guide.close();
     else if (selection) select(null);
     else menu.open();
@@ -204,12 +203,20 @@ function savedWhen(time: number): string {
   return new Date(time).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 }
 
+/** "2026-12-05-2002" for a moment of real time: a part of a file name that sorts by date. */
+function fileStamp(time: number): string {
+  const date = new Date(time);
+  const two = (value: number): string => String(value).padStart(2, '0');
+  const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  return `${day}-${two(date.getHours())}${two(date.getMinutes())}`;
+}
+
 function showSaves(): void {
   menu.setSaves(
     saves.list().map((saved) => ({
       id: saved.id,
       title: `День ${dayOf(saved.tick)}, ${clockOf(saved.tick)} · ${count(saved.workers, 'муравей', 'муравья', 'муравьёв')}`,
-      detail: `Ключ ${saved.seed} · сохранено ${savedWhen(saved.savedAt)}`,
+      detail: `Сохранено ${savedWhen(saved.savedAt)}`,
     })),
   );
 }
@@ -232,7 +239,7 @@ function downloadSave(id: string): void {
     showSaves();
     return;
   }
-  download(text, `muraveynik-${saved.seed}-den-${dayOf(saved.tick)}.json`);
+  download(text, `muraveynik-den-${dayOf(saved.tick)}-${fileStamp(saved.savedAt)}.json`);
   controls.toast('Файл сохранения скачан');
 }
 
@@ -246,11 +253,11 @@ function loadFromFile(file: File): void {
   readFile(file).then(restore, () => controls.toast('Не удалось открыть: это не файл сохранения'));
 }
 
-/** Replaces the running world with a saved one, if the data really is a save. */
+/** Replaces the running simulation with a saved one, if the data really is a save. */
 function restore(data: unknown): void {
   try {
     adopt(loadSimulation(data));
-    controls.toast(`Мир открыт: ${when(sim.tick)}`);
+    controls.toast(`Симуляция открыта: ${when(sim.tick)}`);
   } catch (error) {
     if (!(error instanceof SaveError)) throw error;
     controls.toast('Не удалось открыть: это не сохранение муравейника или оно повреждено');
@@ -351,14 +358,9 @@ function adopt(next: Simulation): void {
   charts.update(sim.history);
   stepper.reset();
   renderer.setWorld(sim.world);
-  menu.setSeed(sim.seed);
   controls.setClock(sim.day, sim.clock, sim.tick);
   showColony();
   showHover();
-
-  const url = new URL(window.location.href);
-  url.searchParams.set(SEED_PARAM, String(sim.seed));
-  window.history.replaceState(null, '', url);
 }
 
 function showHover(): void {
@@ -389,9 +391,12 @@ function showHover(): void {
   controls.setCell(`${name} (${hover.x}, ${hover.y})`);
 }
 
-function seedFromUrl(): number | null {
-  const text = new URLSearchParams(window.location.search).get(SEED_PARAM);
-  return text ? parseSeed(text) : null;
+/** Takes the old seed parameter out of the address, so that a link does not seem to mean a map. */
+function forgetSeedInUrl(): void {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(OLD_SEED_PARAM)) return;
+  url.searchParams.delete(OLD_SEED_PARAM);
+  window.history.replaceState(null, '', url);
 }
 
 // Keep the canvas matched to its on-screen size; fit the map the first time we know that size.
@@ -462,8 +467,8 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+forgetSeedInUrl();
 renderer.setWorld(sim.world);
-menu.setSeed(sim.seed);
 controls.setPaused(paused);
 controls.setSpeed(speedIndex);
 controls.setLayer(layer);

@@ -31,19 +31,7 @@ export class Rng {
   }
 }
 
-/** Turns seed text into a 32-bit seed: digits are used as-is, anything else is hashed (FNV-1a). */
-export function parseSeed(text: string): number {
-  const trimmed = text.trim();
-  if (/^\d{1,10}$/.test(trimmed)) return Number(trimmed) >>> 0;
-  let h = 0x811c9dc5;
-  for (let i = 0; i < trimmed.length; i++) {
-    h ^= trimmed.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return h >>> 0;
-}
-
-/** A fresh seed for "random world"; not part of the deterministic simulation. */
+/** A fresh seed for a new map; not part of the deterministic simulation. */
 export function randomSeed(): number {
   return 1 + Math.floor(Math.random() * 999_999);
 }

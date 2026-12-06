@@ -568,22 +568,30 @@ input:focus-visible {
 .dialog header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 12px;
 }
 
 .dialog h2 {
+  flex: 1;
   margin: 0;
   font-size: 17px;
   color: var(--accent);
 }
 
-.dialog h3 {
-  margin: 18px 0 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+/* The way back from a deeper level of the menu to its first one. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 6px;
+  margin-left: -6px;
+  background: transparent;
+}
+
+.back svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
 }
 
 .dialog p {
@@ -600,38 +608,61 @@ input:focus-visible {
 }
 
 .dialog .note {
-  margin: 2px 0 0;
+  margin: 10px 0 0;
   font-size: 12px;
   color: var(--text-dim);
 }
 
-.dialog .current {
-  padding: 7px 10px;
-  background: rgba(255, 240, 210, 0.06);
-  border-radius: 6px;
+/* Said in place of the list of saves while there are none. */
+.dialog .empty {
+  margin: 0 0 10px;
 }
 
-.dialog .current b {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-  user-select: all;
-}
-
-/* Buttons that say what they do in a second, smaller line. */
-.choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+/* The items of a level of the menu, one to a line. Some say what they do in a second, smaller line. */
+.items {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
 }
 
-.choices button {
+.items button {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  font-size: 15px;
   text-align: left;
   white-space: normal;
+}
+
+/* An item that leads one level down says so with an arrow at its right edge. */
+.items .more {
+  padding-right: 34px;
+}
+
+.items .more::after {
+  content: '';
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border: solid var(--text-dim);
+  border-width: 2px 2px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+/* How many saves there are to choose from. */
+.items .count {
+  position: absolute;
+  right: 34px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
 }
 
 /* The saves kept in the browser, one to a line, each with what can be done to it. */
@@ -639,8 +670,8 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 208px;
-  margin: 8px 0 6px;
+  max-height: 260px;
+  margin: 0 0 10px;
   padding: 0;
   overflow-y: auto;
   list-style: none;
@@ -651,15 +682,27 @@ input:focus-visible {
   display: flex;
   align-items: stretch;
   gap: 4px;
-  padding: 5px 5px 5px 10px;
+  padding: 4px;
   background: rgba(255, 240, 210, 0.05);
   border-radius: 6px;
 }
 
+/* What a save holds. Pressing it carries on from that save. */
 .saves .what {
   flex: 1;
   min-width: 0;
-  align-self: center;
+  display: block;
+  padding: 3px 8px;
+  text-align: left;
+  background: transparent;
+}
+
+.saves .what:hover {
+  background: var(--control-hover);
+}
+
+.saves .what:hover b {
+  color: var(--accent);
 }
 
 .saves b,
@@ -700,16 +743,6 @@ input:focus-visible {
   fill: currentColor;
 }
 
-/* Carrying on from a save is what the list is for, so that button stands out. */
-.saves .play {
-  color: var(--accent);
-}
-
-.saves .play:hover {
-  color: var(--accent-text);
-  background: var(--accent);
-}
-
 .saves .delete:hover {
   color: #ffb4a4;
 }
@@ -729,44 +762,6 @@ input:focus-visible {
 
 .delete.armed span {
   display: inline;
-}
-
-.dialog button:disabled {
-  color: var(--text-dim);
-  background: rgba(255, 240, 210, 0.04);
-  cursor: default;
-}
-
-.key {
-  margin: 12px 0 10px;
-}
-
-.key label {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 13px;
-}
-
-.key div {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.key input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--panel-border);
-  border-radius: 6px;
-}
-
-@media (max-width: 460px) {
-  .choices {
-    grid-template-columns: 1fr;
-  }
 }
 
 /* The charts: a panel over the bottom-left corner of the map, above the status line. */

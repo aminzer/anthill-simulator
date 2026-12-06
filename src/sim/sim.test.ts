@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TICKS_PER_DAY } from '../config';
-import { parseSeed, Rng } from './rng';
+import { Rng } from './rng';
 import { Simulation } from './simulation';
 import { FixedStepper } from './stepper';
 import { Cell, CELL_INFO, Layer, type World } from './world';
@@ -27,12 +27,6 @@ describe('Rng', () => {
       expect(n).toBeGreaterThanOrEqual(0);
       expect(n).toBeLessThan(6);
     }
-  });
-
-  it('parses numeric seeds as-is and hashes text', () => {
-    expect(parseSeed(' 42 ')).toBe(42);
-    expect(parseSeed('meadow')).toBe(parseSeed('meadow'));
-    expect(parseSeed('meadow')).not.toBe(parseSeed('forest'));
   });
 });
 
