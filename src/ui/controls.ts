@@ -304,7 +304,7 @@ export class Controls {
 
   setClock(day: number, clock: string, tick: number): void {
     setText(this.clock, `День ${day} · ${clock}`);
-    setText(this.tick, `тик ${n(tick)}`);
+    setText(this.tick, `тик ${tick}`);
   }
 
   setPerf(fps: number, ticksPerSecond: number): void {
