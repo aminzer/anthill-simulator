@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Anthill Simulator</title>
-    <script type="module" crossorigin src="./assets/index-Dh7jjx2_.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BiyQSSKC.css">
+    <title>Симулятор муравейника</title>
+    <script type="module" crossorigin src="./assets/index-DCPbXsOX.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Cz3vfNYn.css">
   </head>
   <body>
     <!--
@@ -92,6 +92,21 @@
           <button id="btn-fit" type="button" data-i18n="fit" data-i18n-title="fitHint"></button>
           <button id="btn-charts" type="button" data-i18n="charts" data-i18n-title="chartsHint"></button>
           <button id="btn-guide" type="button" data-i18n="guide" data-i18n-title="guideHint"></button>
+          <!-- A globe: the sign for a choice of language, whichever language the reader knows. -->
+          <button
+            id="btn-language"
+            class="icon"
+            type="button"
+            aria-haspopup="dialog"
+            data-i18n-label="language"
+            data-i18n-title="languageHint"
+          >
+            <svg class="globe" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="8" cy="8" r="6.25" />
+              <ellipse cx="8" cy="8" rx="2.7" ry="6.25" />
+              <path d="M1.75 8h12.5M2.8 4.8h10.4M2.8 11.2h10.4" />
+            </svg>
+          </button>
         </div>
 
         <div class="side">
@@ -168,10 +183,7 @@
               <button id="btn-load" class="more" type="button">
                 <span data-i18n="load"></span><span class="count" id="save-count" hidden></span>
               </button>
-            </div>
-            <div class="language">
-              <span class="label" data-i18n="language"></span>
-              <div class="seg" id="language" role="group" data-i18n-label="language"></div>
+              <button id="btn-settings" class="more" type="button" data-i18n="settings"></button>
             </div>
             <p class="note" data-i18n="pausedNote"></p>
           </div>
@@ -186,6 +198,20 @@
               </button>
             </div>
             <p class="note" data-i18n="replaceNote"></p>
+          </div>
+
+          <div class="page" data-page="settings" hidden>
+            <div class="setting">
+              <label class="label" for="language">
+                <svg class="globe" viewBox="0 0 16 16" aria-hidden="true">
+                  <circle cx="8" cy="8" r="6.25" />
+                  <ellipse cx="8" cy="8" rx="2.7" ry="6.25" />
+                  <path d="M1.75 8h12.5M2.8 4.8h10.4M2.8 11.2h10.4" />
+                </svg>
+                <span data-i18n="language"></span>
+              </label>
+              <select id="language"></select>
+            </div>
           </div>
 
           <div class="page" data-page="load" hidden>
