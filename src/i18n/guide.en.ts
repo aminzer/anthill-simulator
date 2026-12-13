@@ -18,7 +18,7 @@ export const GUIDE_EN: Topic[] = [
         tip: 'Time runs fast: a game day lasts 4 minutes at speed 1×, and the life of a worker is squeezed into a week. Pick the speed from the list next to the pause button, or with the < and > keys.',
       },
       {
-        tip: 'The icon with three bars, or the Esc key, opens the menu. There you can start a new simulation, save the current one or load a saved one.',
+        tip: 'The icon with three bars, or the Esc key, opens the menu. There you can start a new simulation, save the current one or load a saved one, and pick the language in the settings.',
       },
     ],
   },

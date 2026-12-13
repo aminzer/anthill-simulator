@@ -94,7 +94,8 @@ body {
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
   color: inherit;
 }
@@ -112,8 +113,30 @@ button:hover {
   background: var(--control-hover);
 }
 
+/*
+ * A list to choose from looks like the buttons around it. The arrow is drawn here and not
+ * by the browser, which would press it against the right edge.
+ */
+select {
+  appearance: none;
+  padding: 5px 32px 5px 11px;
+  background-color: var(--control);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23ece4d6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+select:hover {
+  background-color: var(--control-hover);
+}
+
 button:focus-visible,
-input:focus-visible {
+input:focus-visible,
+select:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -158,6 +181,15 @@ input:focus-visible {
   width: 14px;
   height: 14px;
   fill: currentColor;
+}
+
+/* The globe is drawn in outline, wherever it stands. */
+svg.globe {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
 }
 
 /* The pause button shows what a click will do: pause while running, play while paused. */
@@ -654,16 +686,20 @@ input:focus-visible {
   transform: translateY(-50%) rotate(45deg);
 }
 
-/* The choice of language, set apart under the items of the first level. */
-.language {
+/* One setting: what it is on the left, the choice on the right. */
+.setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--panel-border);
-  font-size: 13px;
+  padding: 6px 2px 4px;
+}
+
+.setting .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
 }
 
 /* How many saves there are to choose from. */

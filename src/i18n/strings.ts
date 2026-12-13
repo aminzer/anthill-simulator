@@ -75,7 +75,9 @@ export interface HtmlStrings {
   newSimulation: string;
   save: string;
   load: string;
+  settings: string;
   language: string;
+  languageHint: string;
   pausedNote: string;
   newMap: string;
   newMapDetail: string;
@@ -204,7 +206,6 @@ export interface Strings {
     title(day: number, clock: string, workers: number): string;
     /** When it was made; the moment of real time comes already written out. */
     savedAt(when: string): string;
-    fileName(day: number, stamp: string): string;
     loadHint: string;
     downloadHint: string;
     deleteHint: string;
@@ -216,6 +217,7 @@ export interface Strings {
     main: string;
     newSimulation: string;
     load: string;
+    settings: string;
   };
 
   /** What is under the pointer, for the status line. */

@@ -34,8 +34,8 @@ export interface MenuHandlers {
   setLanguage(language: Language): void;
 }
 
-/** The levels of the menu: the short list it opens on, and what two of its items lead to. */
-type Page = 'main' | 'new' | 'load';
+/** The levels of the menu: the short list it opens on, and what its items lead to. */
+export type MenuPage = 'main' | 'new' | 'load' | 'settings';
 
 /**
  * The main menu: starting a new simulation, saving and loading. It opens on a short list;
@@ -49,8 +49,8 @@ export class Menu {
   private readonly title = el('menu-title');
   private readonly backButton = el('btn-menu-back');
   private readonly pages: HTMLElement[];
-  private page: Page = 'main';
-  private readonly languageButtons: HTMLButtonElement[] = [];
+  private page: MenuPage = 'main';
+  private readonly languageSelect = el<HTMLSelectElement>('language');
   private readonly saveCount = el('save-count');
   private readonly saveList = el('save-list');
   private readonly noSaves = el('save-none');
@@ -75,6 +75,7 @@ export class Menu {
     el('btn-resume').addEventListener('click', () => this.close());
     el('btn-new').addEventListener('click', () => this.show('new'));
     el('btn-load').addEventListener('click', () => this.show('load'));
+    el('btn-settings').addEventListener('click', () => this.show('settings'));
     el('btn-save-browser').addEventListener('click', () => handlers.save());
     const fileInput = el<HTMLInputElement>('save-file');
     el('btn-load-file').addEventListener('click', () => fileInput.click());
@@ -88,25 +89,23 @@ export class Menu {
     el('btn-random').addEventListener('click', () => handlers.random());
     el('btn-restart').addEventListener('click', () => handlers.restart());
 
-    const languages = el('language');
     for (const { id, name } of LANGUAGES) {
-      const button = document.createElement('button');
-      button.type = 'button';
+      const option = document.createElement('option');
+      option.value = id;
       // A language is always named in itself, so that it can be found by someone who reads no other.
-      button.lang = id;
-      button.textContent = name;
-      button.dataset.language = id;
-      button.addEventListener('click', () => handlers.setLanguage(id));
-      languages.append(button);
-      this.languageButtons.push(button);
+      option.lang = id;
+      option.textContent = name;
+      this.languageSelect.append(option);
     }
+    this.languageSelect.addEventListener('change', () => {
+      const chosen = LANGUAGES.find((entry) => entry.id === this.languageSelect.value);
+      if (chosen) handlers.setLanguage(chosen.id);
+    });
   }
 
   /** Marks the language in force and puts the menu's own words into it. */
   localize(language: Language): void {
-    for (const button of this.languageButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.language === language));
-    }
+    this.languageSelect.value = language;
     setText(this.title, pageTitle(this.page));
   }
 
@@ -114,11 +113,10 @@ export class Menu {
     return !this.root.hasAttribute('hidden');
   }
 
-  /** Opens the menu, always on its first level. */
-  open(): void {
-    if (this.isOpen) return;
-    this.setOpen(true);
-    this.show('main');
+  /** Opens the menu on its first level, or straight on one of the others for a shortcut that leads there. */
+  open(page: MenuPage = 'main'): void {
+    if (!this.isOpen) this.setOpen(true);
+    this.show(page);
   }
 
   close(): void {
@@ -219,7 +217,7 @@ export class Menu {
     this.handlers.toggled(open);
   }
 
-  private show(page: Page): void {
+  private show(page: MenuPage): void {
     this.arm(null);
     this.page = page;
     for (const section of this.pages) section.hidden = section.dataset.page !== page;
@@ -231,9 +229,18 @@ export class Menu {
   }
 }
 
-function pageTitle(page: Page): string {
+function pageTitle(page: MenuPage): string {
   const titles = t().menu;
-  return page === 'new' ? titles.newSimulation : page === 'load' ? titles.load : titles.main;
+  switch (page) {
+    case 'main':
+      return titles.main;
+    case 'new':
+      return titles.newSimulation;
+    case 'load':
+      return titles.load;
+    case 'settings':
+      return titles.settings;
+  }
 }
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T {

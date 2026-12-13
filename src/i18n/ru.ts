@@ -26,7 +26,7 @@ export const ru: Strings = {
     canvasLabel: 'Карта муравейника',
     toolbarLabel: 'Управление симуляцией',
     menu: 'Меню',
-    menuHint: 'Меню: новая симуляция, сохранить, загрузить (Esc)',
+    menuHint: 'Меню: новая симуляция, сохранить, загрузить, настройки (Esc)',
     brand: 'Муравейник',
     speed: 'Скорость',
     speedHint: 'Скорость (клавиши 1–5; Shift + > — быстрее, Shift + < — медленнее)',
@@ -78,7 +78,9 @@ export const ru: Strings = {
     newSimulation: 'Новая симуляция',
     save: 'Сохранить',
     load: 'Загрузить',
+    settings: 'Настройки',
     language: 'Язык',
+    languageHint: 'Язык интерфейса',
     pausedNote: 'Пока меню открыто, симуляция стоит на паузе.',
     newMap: 'Новая карта',
     newMapDetail: 'Случайная карта, с первого дня',
@@ -170,7 +172,6 @@ export const ru: Strings = {
   saves: {
     title: (day, clock, workers) => `День ${day}, ${clock} · ${ants(workers)}`,
     savedAt: (when) => `Сохранено ${when}`,
-    fileName: (day, stamp) => `muraveynik-den-${day}-${stamp}.json`,
     loadHint: 'Продолжить с этого сохранения',
     downloadHint: 'Скачать сохранение файлом',
     deleteHint: 'Удалить сохранение',
@@ -182,6 +183,7 @@ export const ru: Strings = {
     main: 'Меню',
     newSimulation: 'Новая симуляция',
     load: 'Загрузить',
+    settings: 'Настройки',
   },
 
   hover: {

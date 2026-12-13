@@ -15,10 +15,10 @@ export const DICTIONARIES: Record<Language, Strings> = { ru, en };
 /** Where the browser keeps the language the user chose. */
 export const LANGUAGE_KEY = 'anthill-language';
 
-/** What the page is written in when the browser asks for neither language by name. */
-const FALLBACK: Language = 'en';
+/** What the page is written in until the user chooses otherwise. */
+const DEFAULT: Language = 'ru';
 
-let language: Language = FALLBACK;
+let language: Language = DEFAULT;
 const listeners: Array<() => void> = [];
 
 /** Everything the interface says, in the language in force. */
@@ -51,16 +51,11 @@ function isLanguage(text: string): text is Language {
 }
 
 /**
- * The language to start in: the one chosen on an earlier visit, or else the first of the
- * browser's preferred languages that the interface speaks.
+ * The language to start in: the one chosen on an earlier visit, or else the default.
+ * What the browser prefers is not asked: the page opens the same for everyone.
  */
-export function pickLanguage(saved: string | null, preferred: readonly string[]): Language {
-  if (saved !== null && isLanguage(saved)) return saved;
-  for (const tag of preferred) {
-    const base = tag.toLowerCase().split('-')[0];
-    if (isLanguage(base)) return base;
-  }
-  return FALLBACK;
+export function pickLanguage(saved: string | null): Language {
+  return saved !== null && isLanguage(saved) ? saved : DEFAULT;
 }
 
 /** The attributes of the markup that name a text, and where on the element each text goes. */

@@ -54,7 +54,7 @@ const store = browserStore();
 const saves = new SaveShelf(store);
 
 // The language is settled before anything is written on the page.
-setLanguage(pickLanguage(store.getItem(LANGUAGE_KEY), navigator.languages));
+setLanguage(pickLanguage(store.getItem(LANGUAGE_KEY)));
 localizePage();
 
 let sim = new Simulation(randomSeed());
@@ -73,6 +73,7 @@ let follow = false;
 const controls = new Controls({
   togglePause,
   openMenu: () => menu.open(),
+  openLanguage: () => menu.open('settings'),
   setTool,
   toggleGuide: () => guide.toggle(),
   toggleCharts: () => charts.toggle(),
@@ -219,12 +220,12 @@ function savedWhen(time: number): string {
   return new Date(time).toLocaleString(t().locale, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 }
 
-/** "2026-12-05-2002" for a moment of real time: a part of a file name that sorts by date. */
+/** "2026-12-05-20-02" for a moment of real time: a part of a file name that sorts by date. */
 function fileStamp(time: number): string {
   const date = new Date(time);
   const two = (value: number): string => String(value).padStart(2, '0');
   const day = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
-  return `${day}-${two(date.getHours())}${two(date.getMinutes())}`;
+  return `${day}-${two(date.getHours())}-${two(date.getMinutes())}`;
 }
 
 function showSaves(): void {
@@ -255,7 +256,8 @@ function downloadSave(id: string): void {
     showSaves();
     return;
   }
-  download(text, t().saves.fileName(dayOf(saved.tick), fileStamp(saved.savedAt)));
+  // The file is called the same in every language, so that saves sort together wherever they were made.
+  download(text, `anthill-day-${dayOf(saved.tick)}-${fileStamp(saved.savedAt)}.json`);
   controls.toast(t().toasts.saveDownloaded);
 }
 

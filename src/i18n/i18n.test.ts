@@ -34,20 +34,13 @@ function shape(strings: Strings): string[] {
 
 describe('choosing a language', () => {
   it('keeps the one chosen on an earlier visit', () => {
-    expect(pickLanguage('ru', ['en-US'])).toBe('ru');
-    expect(pickLanguage('en', ['ru-RU'])).toBe('en');
+    expect(pickLanguage('ru')).toBe('ru');
+    expect(pickLanguage('en')).toBe('en');
   });
 
-  it('otherwise takes the first of the browser languages it speaks', () => {
-    expect(pickLanguage(null, ['ru-RU', 'en'])).toBe('ru');
-    expect(pickLanguage(null, ['de-DE', 'ru'])).toBe('ru');
-    expect(pickLanguage(null, ['en-GB', 'ru'])).toBe('en');
-  });
-
-  it('falls back to English', () => {
-    expect(pickLanguage(null, [])).toBe('en');
-    expect(pickLanguage(null, ['de', 'fr-CA'])).toBe('en');
-    expect(pickLanguage('klingon', ['ja'])).toBe('en');
+  it('starts in Russian when nothing was chosen, or the choice makes no sense', () => {
+    expect(pickLanguage(null)).toBe('ru');
+    expect(pickLanguage('klingon')).toBe('ru');
   });
 });
 

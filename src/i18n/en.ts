@@ -27,7 +27,7 @@ export const en: Strings = {
     canvasLabel: 'Map of the anthill',
     toolbarLabel: 'Simulation controls',
     menu: 'Menu',
-    menuHint: 'Menu: new simulation, save, load (Esc)',
+    menuHint: 'Menu: new simulation, save, load, settings (Esc)',
     brand: 'Anthill',
     speed: 'Speed',
     speedHint: 'Speed (keys 1–5; Shift + > is faster, Shift + < is slower)',
@@ -79,7 +79,9 @@ export const en: Strings = {
     newSimulation: 'New simulation',
     save: 'Save',
     load: 'Load',
+    settings: 'Settings',
     language: 'Language',
+    languageHint: 'Interface language',
     pausedNote: 'The simulation is paused while the menu is open.',
     newMap: 'New map',
     newMapDetail: 'A random map, from day one',
@@ -171,7 +173,6 @@ export const en: Strings = {
   saves: {
     title: (day, clock, workers) => `Day ${day}, ${clock} · ${ants(workers)}`,
     savedAt: (when) => `Saved ${when}`,
-    fileName: (day, stamp) => `anthill-day-${day}-${stamp}.json`,
     loadHint: 'Carry on from this save',
     downloadHint: 'Download this save as a file',
     deleteHint: 'Delete this save',
@@ -183,6 +184,7 @@ export const en: Strings = {
     main: 'Menu',
     newSimulation: 'New simulation',
     load: 'Load',
+    settings: 'Settings',
   },
 
   hover: {

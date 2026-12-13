@@ -11,6 +11,8 @@ const TOAST_MS = 3200;
 export interface ControlHandlers {
   togglePause(): void;
   openMenu(): void;
+  /** Straight to the choice of language. */
+  openLanguage(): void;
   setTool(tool: Tool): void;
   toggleGuide(): void;
   toggleCharts(): void;
@@ -129,6 +131,7 @@ export class Controls {
   constructor(handlers: ControlHandlers) {
     this.pauseButton.addEventListener('click', () => handlers.togglePause());
     el('btn-menu').addEventListener('click', () => handlers.openMenu());
+    el('btn-language').addEventListener('click', () => handlers.openLanguage());
 
     const speedList = el('speed-menu');
     SPEEDS.forEach((speed, index) => {
