@@ -33,14 +33,22 @@ function shape(strings: Strings): string[] {
 }
 
 describe('choosing a language', () => {
-  it('keeps the one chosen on an earlier visit', () => {
-    expect(pickLanguage('ru')).toBe('ru');
-    expect(pickLanguage('en')).toBe('en');
+  it('keeps the one chosen on an earlier visit, whatever the browser asks for', () => {
+    expect(pickLanguage('ru', ['en-US'])).toBe('ru');
+    expect(pickLanguage('en', ['ru-RU'])).toBe('en');
   });
 
-  it('starts in Russian when nothing was chosen, or the choice makes no sense', () => {
-    expect(pickLanguage(null)).toBe('ru');
-    expect(pickLanguage('klingon')).toBe('ru');
+  it('starts in Russian when the browser lists Russian anywhere', () => {
+    expect(pickLanguage(null, ['ru-RU', 'en'])).toBe('ru');
+    expect(pickLanguage(null, ['en-US', 'ru'])).toBe('ru');
+    expect(pickLanguage(null, ['de-DE', 'en', 'RU'])).toBe('ru');
+  });
+
+  it('starts in English for every other browser', () => {
+    expect(pickLanguage(null, [])).toBe('en');
+    expect(pickLanguage(null, ['en-GB'])).toBe('en');
+    expect(pickLanguage(null, ['de', 'fr-CA'])).toBe('en');
+    expect(pickLanguage('klingon', ['ja'])).toBe('en');
   });
 });
 

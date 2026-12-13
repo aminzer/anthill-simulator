@@ -15,10 +15,12 @@ export const DICTIONARIES: Record<Language, Strings> = { ru, en };
 /** Where the browser keeps the language the user chose. */
 export const LANGUAGE_KEY = 'anthill-language';
 
-/** What the page is written in until the user chooses otherwise. */
-const DEFAULT: Language = 'ru';
+/** The language of whoever has Russian among the languages their browser asks for. */
+const HOME: Language = 'ru';
+/** The language of everyone else. */
+const FALLBACK: Language = 'en';
 
-let language: Language = DEFAULT;
+let language: Language = HOME;
 const listeners: Array<() => void> = [];
 
 /** Everything the interface says, in the language in force. */
@@ -51,11 +53,16 @@ function isLanguage(text: string): text is Language {
 }
 
 /**
- * The language to start in: the one chosen on an earlier visit, or else the default.
- * What the browser prefers is not asked: the page opens the same for everyone.
+ * The language to start in: the one chosen on an earlier visit; failing that, Russian for a
+ * browser that lists Russian anywhere among its preferred languages, and English for any other.
+ *
+ * Russian need not come first in the list: many who read it keep their system in English,
+ * and would rather have the page in Russian all the same.
  */
-export function pickLanguage(saved: string | null): Language {
-  return saved !== null && isLanguage(saved) ? saved : DEFAULT;
+export function pickLanguage(saved: string | null, preferred: readonly string[]): Language {
+  if (saved !== null && isLanguage(saved)) return saved;
+  const asksForHome = preferred.some((tag) => tag.toLowerCase().split('-')[0] === HOME);
+  return asksForHome ? HOME : FALLBACK;
 }
 
 /** The attributes of the markup that name a text, and where on the element each text goes. */

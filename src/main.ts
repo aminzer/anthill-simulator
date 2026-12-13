@@ -54,7 +54,7 @@ const store = browserStore();
 const saves = new SaveShelf(store);
 
 // The language is settled before anything is written on the page.
-setLanguage(pickLanguage(store.getItem(LANGUAGE_KEY)));
+setLanguage(pickLanguage(store.getItem(LANGUAGE_KEY), navigator.languages));
 localizePage();
 
 let sim = new Simulation(randomSeed());
